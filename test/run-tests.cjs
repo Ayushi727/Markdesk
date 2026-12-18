@@ -125,11 +125,13 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
-test('sidebar pointer dragging moves between collections, expands destinations, and supports undo/unfiling', async () => {
+test('sidebar pointer dragging prevents text selection and moves between collections, with undo/unfiling', async () => {
   const source = section(app, '// Move a sidebar document between collections', "$('#bulkDelete')");
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  assert.match(css, /\.doc-entry\s*\{[^}]*user-select:\s*none/);
   const handlers = {}, documentHandlers = {}, flags = new Set(), persisted = [{ id: 'doc-1', title: 'Note', content: '', collectionId: 'source' }];
   const docs = persisted.map(d => ({ ...d })), expanded = new Set(), undo = [];
-  let pointTarget;
+  let pointTarget, pointerDownPrevented = 0;
   const docList = {
     classList: { add: x => flags.add(x), remove: (...xs) => xs.forEach(x => flags.delete(x)) },
     querySelectorAll: () => [], contains: el => el === dropGroup || el === docList, closest: () => null,
@@ -143,10 +145,10 @@ test('sidebar pointer dragging moves between collections, expands destinations, 
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
   const row = { dataset: { draggableDoc: 'doc-1' }, classList: { add() {}, remove() {} } };
   const pointerTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : null };
-  const start = () => handlers.pointerdown({ target: pointerTarget, button: 0, isPrimary: true, pointerType: 'mouse', pointerId: 4, clientX: 0, clientY: 100 });
+  const start = () => handlers.pointerdown({ target: pointerTarget, button: 0, isPrimary: true, pointerType: 'mouse', pointerId: 4, clientX: 0, clientY: 100, cancelable: true, preventDefault() { pointerDownPrevented++; } });
   const move = () => documentHandlers.pointermove({ pointerId: 4, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
   pointTarget = dropGroup;
-  start();move();await documentHandlers.pointerup({ pointerId: 4, clientX: 12, clientY: 100 });
+  start();assert.equal(pointerDownPrevented, 1, 'starting a sidebar drag must prevent text selection on pointer down');move();await documentHandlers.pointerup({ pointerId: 4, clientX: 12, clientY: 100 });
   assert.equal(docs[0].collectionId, 'destination');
   assert.ok(expanded.has('destination'));
   await undo[0]();

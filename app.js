@@ -604,6 +604,8 @@ $('#docList').addEventListener('pointerdown',e=>{
   if(!row||(e.pointerType==='mouse'&&e.button!==0)||e.isPrimary===false)return;
   if(e.pointerType!=='mouse'&&!handle)return;
   if(e.target.closest('button')&&!handle)return;
+  // Prevent the browser from starting a text selection before the pointer crosses the drag threshold.
+  if(e.cancelable)e.preventDefault();
   sidebarPointerDrag={id:row.dataset.draggableDoc,row,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,active:false};
 });
 document.addEventListener('pointermove',e=>{

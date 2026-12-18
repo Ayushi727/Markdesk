@@ -15,20 +15,31 @@
   <meta name="keywords" content="markdown editor, clean markdown, privacy, local first, productivity">
   <meta name="author" content="MarkDesk">
   <meta name="robots" content="index,follow,max-image-preview:large">
-  <link rel="canonical" href="http://127.0.0.1:4173/">
+  <link rel="canonical" href="./">
   <!-- Open Graph / social cards -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="MarkDesk">
   <meta property="og:title" content="MarkDesk — Clean Markdown Editor">
   <meta property="og:description" content="Turn messy content into clean Markdown. A private, local-first Markdown editor that stays on your device.">
-  <meta property="og:url" content="http://127.0.0.1:4173/">
-  <meta property="og:image" content="http://127.0.0.1:4173/assets/social-avatar-1024.png">
+  <meta property="og:url" content="./">
+  <meta property="og:image" content="assets/social-avatar-1024.png">
   <meta property="og:image:width" content="1024">
   <meta property="og:image:height" content="1024">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="http://127.0.0.1:4173/assets/social-avatar-1024.png">
+  <meta name="twitter:image" content="assets/social-avatar-1024.png">
   <meta name="twitter:title" content="MarkDesk — Clean Markdown Editor">
   <meta name="twitter:description" content="Turn messy content into clean Markdown. Private by design: documents never leave your device.">
+  <script>
+    // Resolve deployment metadata from the actual origin; never publish localhost URLs.
+    (() => {
+      const canonical = new URL('./', location.href);
+      document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonical.href);
+      document.querySelector('meta[property="og:url"]')?.setAttribute('content', canonical.href);
+      const image = new URL('assets/social-avatar-1024.png', canonical).href;
+      document.querySelector('meta[property="og:image"]')?.setAttribute('content', image);
+      document.querySelector('meta[name="twitter:image"]')?.setAttribute('content', image);
+    })();
+  </script>
   <!-- GEO: identity, capabilities, and privacy facts -->
   <meta name="generator" content="MarkDesk 1.0">
   <meta name="application-name" content="MarkDesk">

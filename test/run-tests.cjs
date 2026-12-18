@@ -477,9 +477,10 @@ test('document titles are used as export filenames, not injected into export con
   assert.doesNotMatch(importSource, /## \$\{x\.title\}/);
 });
 
-test('sidebar Move to reveals a selectable collection list on hover and supports inline Quick create', () => {
-  const optionsSource = section(app, 'function collectionMoveOptions(ids){', '\nfunction wireQuickCollectionForm');
+test('sidebar Move to branches out to a selectable submenu on hover and supports inline Quick create', () => {
+  const optionsSource = section(app, 'function collectionMoveOptions(ids){', '\nfunction closeMoveToPopover');
   const menuSource = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
+  const submenuSource = section(app, 'function openMoveToSubmenu(trigger,ids){', '\nfunction openMoveToMenu');
   const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
   const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
   const buildOptions = new Function('docs','collections','colHue','esc','nextCollectionName', `${optionsSource};return collectionMoveOptions;`)(
@@ -492,16 +493,20 @@ test('sidebar Move to reveals a selectable collection list on hover and supports
   assert.match(options.html, /value="New collection 1"/);
   assert.match(menuSource, /collectionMoveOptions\(ids\)/);
   assert.match(menuSource, /moveDocumentsToCollection\(ids,destination\.dataset\.setCol\|\|null\)/);
+  assert.match(submenuSource, /positionMoveToPopover\(pop,trigger\)/);
+  assert.match(submenuSource, /pop\.onpointerenter/);
+  assert.match(submenuSource, /pop\.onfocusout/);
+  assert.match(submenuSource, /e\.key==='Escape'\|\|e\.key==='ArrowLeft'/);
   assert.match(bulk, /openMoveToMenu\(\[\.\.\.selected\]/);
-  assert.match(sidebarMenu, /moveToPanel/);
+  assert.match(sidebarMenu, /openMoveToSubmenu\(moveButton,\[id\]\)/);
   assert.match(sidebarMenu, /addEventListener\('pointerenter',showMoveChoices\)/);
   assert.match(sidebarMenu, /addEventListener\('focus',showMoveChoices\)/);
-  assert.match(sidebarMenu, /positionPopover\(\$\('#genericPopover'\),anchor\)/);
+  assert.match(indexHtml, /id="moveToPopover" role="group" aria-label="Move document to collection" aria-hidden="true"/);
 });
 
 test('Move to files an unfiled single document through the same persisted path and supports undo', async () => {
   const moveSource = section(app, 'async function moveDocumentsToCollection(ids,collectionId){', '\nfunction openMoveToMenu');
-  const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
+  const submenu = section(app, 'function openMoveToSubmenu(trigger,ids){', '\nfunction openMoveToMenu');
   const moveMenu = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
   const doc = { id: 'd1', title: 'Note', content: 'Keep this body', collectionId: null };
   const actions = [];
@@ -512,8 +517,7 @@ test('Move to files an unfiled single document through the same persisted path a
     (message, label, undo) => actions.push({ type: 'toast', message, label, undo }),
     'documents', () => actions.push({ type: 'render' })
   );
-  assert.match(sidebarMenu, /addEventListener\('pointerenter',showMoveChoices\)/);
-  assert.match(sidebarMenu, /moveDocumentsToCollection\(\[id\],destination\.dataset\.setCol\|\|null\)/);
+  assert.match(submenu, /moveDocumentsToCollection\(ids,destination\.dataset\.setCol\|\|null\)/);
   assert.match(moveMenu, /targets\.length===1\?'MOVE TO'/);
   assert.doesNotMatch(app, /data-doc-file|data-file-col|File under…/);
   assert.equal(await move(['d1'], 'c1'), true);

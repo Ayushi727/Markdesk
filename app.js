@@ -378,7 +378,7 @@ function addDocumentsToCollection(colId,trigger){
   const items=unfiled.map(d=>`<button class="pop-item" data-move-doc="${d.id}"><svg class="ico"><use href="#i-file"/></svg><div class="pop-label"><b>${esc(d.title)}</b><small>Unfiled document</small></div></button>`).join('');
   openPopover(trigger,`<div class="pop-title">ADD TO ${esc(c.name).toUpperCase()}</div><button class="pop-item" id="colNewBlankDoc"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>New blank document</b><small>Created directly in this collection</small></div></button>`+(items?'<div class="pop-divider"></div>'+items:''),{force:true});
   $('#genericPopover').onclick=async e=>{
-    if(e.target.id==='colNewBlankDoc'){
+    if(e.target.closest('#colNewBlankDoc')){
       closePopover();
       const id=await createDocument('', 'Untitled document', {collectionId:colId});
       if(!id)return;

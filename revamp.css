@@ -24,7 +24,7 @@
 .local-status i{width:7px;height:7px;border-radius:50%;background:#38a879;box-shadow:0 0 0 3px color-mix(in srgb,#38a879 15%,transparent)}
 .content{max-width:1360px;padding:0 52px}
 .welcome{max-width:900px;padding:58px 0 50px;position:relative;isolation:isolate}
-.welcome::before{content:"";position:absolute;z-index:-1;right:-6%;top:62px;width:290px;height:190px;border-radius:48% 52% 63% 37%;background:radial-gradient(ellipse at 65% 35%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%),radial-gradient(ellipse at 30% 75%,rgba(242,180,129,.14),transparent 70%);filter:blur(3px);pointer-events:none}
+.welcome::before{content:"";position:absolute;z-index:-1;pointer-events:none}
 .welcome-overline{font-size:10px;letter-spacing:1.7px;font-weight:700;color:var(--accent-hover)}
 .spark{display:grid;place-items:center;width:25px;height:25px;margin-right:10px;border-radius:8px;background:var(--accent-soft)}
 .welcome h1{font-size:clamp(42px,5vw,58px);line-height:1.04;letter-spacing:-2.2px;margin:22px 0 14px}
@@ -232,3 +232,37 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 .icon-button.small{min-width:24px;height:24px;}
 .recent-heading button{min-height:28px;padding:4px 6px;}
 .doc-entry .doc-name:focus-visible,.recent-card:focus-visible,.library-list .row-title:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+
+/* A crisp, pointer-responsive constellation replaces the blurred hero blob. */
+:root{--ambient-warm:#bd7549;--ambient-grid:rgba(103,80,201,.2);}
+:root[data-theme="dark"]{--ambient-warm:#f1b27b;--ambient-grid:rgba(180,162,255,.24);}
+.welcome{--pointer-x:72%;--pointer-y:22%;--ambient-x:0px;--ambient-y:0px;--ambient-angle:0deg;overflow:visible;}
+.welcome::before{
+ content:"";position:absolute;inset:-72px -35vw -30px;border-radius:0;width:auto;height:auto;right:auto;top:auto;
+ filter:none;opacity:.7;pointer-events:none;
+ background-image:
+  radial-gradient(circle at var(--pointer-x) var(--pointer-y),color-mix(in srgb,var(--accent) 13%,transparent) 0,transparent 250px),
+  radial-gradient(circle,var(--ambient-grid) .75px,transparent 1px);
+ background-size:auto,24px 24px;background-position:center,0 0;
+ mask-image:radial-gradient(ellipse 72% 72% at 68% 35%,#000 4%,transparent 100%);
+}
+.welcome-ambient{
+ position:absolute;z-index:-1;top:-27px;right:-4px;width:min(36vw,345px);aspect-ratio:6/5;
+ pointer-events:none;color:var(--accent);opacity:.48;
+ transform:translate3d(var(--ambient-x),var(--ambient-y),0) rotate(var(--ambient-angle));
+ transform-origin:50% 50%;transition:transform .42s cubic-bezier(.2,.8,.2,1),opacity .3s ease;
+}
+.welcome-ambient svg{display:block;width:100%;height:100%;overflow:visible;}
+.welcome-ambient .ambient-core{fill:var(--accent-soft);stroke:var(--accent);stroke-opacity:.3;stroke-width:1;}
+.welcome-ambient .ambient-orbit{fill:none;stroke:currentColor;stroke-opacity:.45;stroke-width:1;}
+.welcome-ambient .orbit-wide{stroke:var(--ambient-warm);stroke-opacity:.55;stroke-width:1.2;}
+.welcome-ambient .orbit-dash{stroke-dasharray:2 7;stroke-opacity:.5;}
+.welcome-ambient .ambient-path{fill:none;stroke:currentColor;stroke-opacity:.44;stroke-width:1.2;stroke-dasharray:3 5;}
+.welcome-ambient .ambient-node{fill:var(--accent);stroke:var(--surface);stroke-width:3;}
+.welcome-ambient .ambient-node.warm{fill:var(--ambient-warm);}
+.welcome-ambient .ambient-star{fill:var(--ambient-warm);opacity:.7;}
+@media(max-width:950px){.welcome-ambient{top:-12px;right:0;width:min(30vw,230px);opacity:.35}.welcome::before{inset:-40px -20vw -20px;}}
+@media(max-width:700px){.welcome-ambient{top:2px;right:-8px;width:155px;opacity:.26}.welcome::before{inset:-24px -15vw -16px;opacity:.45;background-size:auto,26px 26px;}}
+@media(max-width:420px){.welcome-ambient{width:116px;top:8px;right:-7px;opacity:.2}.welcome::before{inset:-18px -10vw -12px;}}
+@media(prefers-reduced-motion:reduce){.welcome-ambient{transition:none;transform:none!important;}}
+@media(hover:none),(prefers-reduced-motion:reduce){.welcome-ambient{transform:none;}}

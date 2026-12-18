@@ -134,6 +134,19 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
+test('workspace ambient is crisp, decorative, and pointer-reactive without motion for reduced-motion users', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  assert.match(html, /class="welcome-ambient" aria-hidden="true"/);
+  assert.match(html, /ambient-orbit/);
+  assert.match(design, /A crisp, pointer-responsive constellation replaces the blurred hero blob/);
+  assert.match(design, /\.welcome-ambient\{[^}]*transform:translate3d\(var\(--ambient-x\)/);
+  assert.match(design, /@media\(hover:none\),\(prefers-reduced-motion:reduce\)/);
+  assert.doesNotMatch(design, /\.welcome::before\{[^}]*filter:blur/);
+  assert.match(app, /ambientWelcome\.addEventListener\('pointermove'/);
+  assert.match(app, /prefers-reduced-motion: reduce/);
+});
+
 test('workspace layout stays fluid and theme follows system preference safely', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');

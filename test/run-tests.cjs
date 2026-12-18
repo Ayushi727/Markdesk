@@ -112,6 +112,19 @@ test('IndexedDB transactions are serialized and aborted transactions reject', as
   await assert.rejects(aborting.request('documents', 'readwrite', () => { throw new Error('bad operation'); }), /bad operation/);
 });
 
+test('theme toggle is an icon beside search, and the library list owns sidebar scrolling', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const sidebar = section(html, '<aside class="sidebar"', '</aside>');
+  assert.doesNotMatch(sidebar, /id="themeToggle"/);
+  const actions = section(html, '<div class="top-actions">', '</div></header>');
+  assert.ok(actions.indexOf('id="searchOpen"') < actions.indexOf('id="themeToggle"'));
+  assert.doesNotMatch(actions, /theme-label|Dark mode|Light mode/);
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  assert.match(css, /\.sidebar\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(css, /\.doc-list\s*\{[^}]*overflow-y:\s*auto[^}]*\}/);
+  assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
+});
+
 test('collection new-document menu handles clicks on nested button content', () => {
   const source = section(app, 'function addDocumentsToCollection(colId,trigger){', '\nfunction collectionDeleteConfirm');
   assert.match(source, /e\.target\.closest\('#colNewBlankDoc'\)/);

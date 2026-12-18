@@ -6,6 +6,7 @@ window.createMarkDeskPdf = async function createMarkDeskPdf(doc) {
   let canvas, ctx, y, inCode = false;
 
   function newPage(first = false) {
+    if (pages.length >= 30) throw new Error('PDF export is limited to 30 pages to protect browser memory. Export as Markdown or HTML for larger documents.');
     canvas = document.createElement('canvas');
     canvas.width = pageW; canvas.height = pageH;
     ctx = canvas.getContext('2d', { alpha: false });
@@ -109,10 +110,14 @@ window.createMarkDeskPdf = async function createMarkDeskPdf(doc) {
   });
 
   const images = [];
-  for (const page of pages) {
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
     const jpeg = await new Promise((resolve, reject) => page.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not render a PDF page')), 'image/jpeg', .9));
     images.push(new Uint8Array(await jpeg.arrayBuffer()));
+    pages[i] = null; // Release the high-resolution canvas as soon as its compressed page is captured.
   }
+  canvas = null;
+  ctx = null;
   const ascii = text => Uint8Array.from(text, c => c.charCodeAt(0) & 255), header = ascii('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'), chunks = [header], offsets = [0]; let size = header.length;
   const addObject = (id, body) => { offsets[id] = size; const object = [ascii(`${id} 0 obj\n`), ...body, ascii('\nendobj\n')]; chunks.push(...object); size += object.reduce((n, part) => n + part.length, 0); };
   const pageRefs = images.map((_, i) => 3 + i * 3), objectCount = 2 + images.length * 3;

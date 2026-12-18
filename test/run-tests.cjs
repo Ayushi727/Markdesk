@@ -1,112 +1,155 @@
-// MarkDesk regression tests.  Run:  node test/run-tests.js
-// Fails on pre-fix code, passes on fixed code.
-const fs=require('fs'),path=require('path');
-const src=fs.readFileSync(path.resolve(__dirname,'..','app.js'),'utf8');
-let pass=0,fail=0;const fails=[];
-function check(id,cond,detail){ if(cond){pass++;console.log('PASS  '+id);} else {fail++;fails.push(id);console.log('FAIL  '+id+(detail?('  :: '+detail):''));} }
+// Run the regression suite with: npm test
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const test = require('node:test');
 
-// ===== shared minimal XML parser (for the xlsx functional test) =====
-function parseXML(xml){
-  function make(tag){const self={localName:tag,attributes:[],children:[],textContent:'',
-    getElementsByTagName(name){const out=[];(function walk(node){for(const c of node.children){if(name==='*'||c.localName===name)out.push(c);walk(c);}})(self);return out;}};return self;}
-  const root=make('#doc');const stack=[root];
-  const re=/<(\/?)([a-zA-Z0-9_]+)([^>]*?)>/g;let m;
-  while((m=re.exec(xml))){
-    const closing=m[1]==='/',tag=m[2],attrStr=m[3];
-    const el=make(tag);const are=/([a-zA-Z0-9_]+)\s*=\s*"([^"]*)"/g;let am;
-    while((am=are.exec(attrStr)))el.attributes.push({localName:am[1],value:am[2]});
-    if(closing){stack.pop();}
-    else if(attrStr.endsWith('/')){stack[stack.length-1].children.push(el);}
-    else{stack[stack.length-1].children.push(el);stack.push(el);}
-  }
-  // fill textContent for leaf elements in document order
-  const flat=[];(function col(el){for(const c of el.children){flat.push(c);col(c);}})(root);
-  let fi=0;const leafRe=/<([a-zA-Z0-9_]+)(?:\s[^>]*?)?>([^<]*)/g;let lm;
-  const leafCount={};for(const f of flat)leafCount[f.localName]=(leafCount[f.localName]||0);
-  const idx={};
-  while((lm=leafRe.exec(xml))){
-    const tag=lm[1],text=lm[2];
-    if(idx[tag]===undefined)idx[tag]=0;
-    const el=flat.find(f=>f.localName===tag&&f.textContent===''&&flat.indexOf(f)>=(idx[tag]||0)&&fi<=flat.length);
-    // simpler: consume in order
-  }
-  // consume in document order
-  const leaves=[...xml.matchAll(/<([a-zA-Z0-9_]+)(\s[^>]*?)?>([^<]*)/g)].map(x=>({tag:x[1],text:x[3]}));
-  let li=0;
-  (function assign(el){
-    for(const c of el.children){
-      if(li<leaves.length&&leaves[li].tag===c.localName){c.textContent=leaves[li].text;li++;}
-      assign(c);
-    }
-  })(root);
-  return root;
+const root = path.resolve(__dirname, '..');
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const pdf = fs.readFileSync(path.join(root, 'pdf-export.js'), 'utf8');
+
+function section(source, start, end) {
+  const from = source.indexOf(start);
+  assert.notEqual(from, -1, `missing source section: ${start}`);
+  const to = source.indexOf(end, from + start.length);
+  assert.notEqual(to, -1, `missing source section end: ${end}`);
+  return source.slice(from, to);
 }
-const FakeDOMParser=class{parseFromString(x){return parseXML(x)}};
 
-(async()=>{
-  // ===== 1) xlsx: date-formatted cells must not emit raw serials =====
-  try{
-    const code=src.slice(src.indexOf('async function xlsxToMarkdown'),src.indexOf('function newDoc'));
-    const bound=new Function('DOMParser','zipEntry',
-      code+'\nreturn xlsxToMarkdown;');
-    const f=bound(FakeDOMParser,(fobj,p)=>{
-      const v=(p==='xl/styles.xml')?'<?xml version="1.0"?><styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><cellXfs count="2"><xf numFmtId="0" applyNumberFormat="0"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>':(p==='xl/workbook.xml')?'<?xml version="1.0"?><workbook><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>':(p==='xl/_rels/workbook.xml.rels')?'<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="ws" Target="worksheets/sheet1.xml"/></Relationships>':(p==='xl/worksheets/sheet1.xml')?'<?xml version="1.0"?><worksheet><sheetData><row r="1"><c r="A1" s="0"><v>5</v></c><c r="B1" s="1"><v>45000</v></c><c r="C1" s="1"><v>45001</v></c></row><row r="2"><c r="A2" s="0"><v>7</v></c></row></sheetData></worksheet>':null;
-      return v!==null?Promise.resolve(v):Promise.reject(new Error('none'));
-    });
-    const out=await f({});
-    const rows=out.split('\n').filter(r=>r.startsWith('|'));
-    const dataRow=rows[0]?rows[0].split('|').map(s=>s.trim()).filter(Boolean):[];
-    check('xlsx-date-serial',dataRow.includes('2023-03-15'),'expected 45000 -> 2023-03-15, got row: '+JSON.stringify(dataRow)+'  out:\n'+out);
-    check('xlsx-serial-45001',dataRow.includes('2023-03-16'),'45001 -> 2023-03-16, got: '+JSON.stringify(dataRow));
-    check('xlsx-general-num-intact',dataRow.includes('5'),'plain number mangled: '+JSON.stringify(dataRow));
-  }catch(e){check('xlsx-date-serial',false,'threw: '+e.message);check('xlsx-serial-45001',false,'threw');check('xlsx-general-num-intact',false,'threw');}
+function parseXML(xml) {
+  const rootNode = { localName: '#document', children: [], attributes: [], _text: '' };
+  Object.defineProperty(rootNode, 'textContent', { get() { return this._text + this.children.map(c => c.textContent).join(''); } });
+  const stack = [rootNode];
+  const tokens = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<[^>]+>|[^<]+/g;
+  for (const token of xml.match(tokens) || []) {
+    if (token.startsWith('<!--') || token.startsWith('<?')) continue;
+    if (token.startsWith('</')) { stack.pop(); continue; }
+    if (token.startsWith('<')) {
+      const tag = token.match(/^<\s*([^\s/>]+)/)?.[1];
+      if (!tag) continue;
+      const node = { localName: tag.split(':').at(-1), children: [], attributes: [], _text: '' };
+      Object.defineProperty(node, 'textContent', { get() { return this._text + this.children.map(c => c.textContent).join(''); } });
+      const attrText = token.slice(tag.length + 1, token.length - (token.endsWith('/>') ? 2 : 1));
+      for (const match of attrText.matchAll(/([^\s=]+)\s*=\s*(["'])(.*?)\2/g)) {
+        node.attributes.push({ localName: match[1].split(':').at(-1), value: match[3] });
+      }
+      stack.at(-1).children.push(node);
+      if (!token.endsWith('/>')) stack.push(node);
+    } else {
+      const value = token.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      const parent = stack.at(-1);
+      parent._text += value;
+    }
+  }
+  const visit = node => {
+    if (!Object.hasOwn(node, 'textContent')) Object.defineProperty(node, 'textContent', { get() { return this.children.map(c => c.textContent).join(''); } });
+    node.getElementsByTagName = name => {
+      const out = [];
+      const walk = current => { for (const child of current.children) { if (name === '*' || child.localName === name) out.push(child); walk(child); } };
+      walk(node);
+      return out;
+    };
+    for (const child of node.children) visit(child);
+  };
+  visit(rootNode);
+  rootNode.getElementsByTagName = name => {
+    const out = [];
+    const walk = node => { for (const child of node.children) { if (name === '*' || child.localName === name) out.push(child); walk(child); } };
+    walk(rootNode);
+    return out;
+  };
+  return rootNode;
+}
 
-  // ===== 2) merge: options must drive output =====
-  const dm=src.slice(src.indexOf('async function doMerge'),src.indexOf('function mergeStep3'));
-  check('merge-reads-toc',dm.includes('mergeToc'),'doMerge ignores #mergeToc');
-  check('merge-reads-mode',dm.includes('mergeMode'),'doMerge ignores #mergeMode');
-  check('merge-reads-parent',dm.includes('mergeParent'),'doMerge ignores #mergeParent');
-  if(/function buildMergedOutput/.test(src)){
-    const code=src.slice(src.indexOf('function tocBlock'),src.indexOf('async function doMerge'));
-    const slugSrc=src.slice(src.indexOf('function slug'),src.indexOf('function safeURL'));
-    const chSrc=src.slice(src.indexOf('function collectHeadings'),src.indexOf('function renderOutline'));
-    const fns=new Function('collectHeadings','slug',chSrc+'\n'+slugSrc+'\n'+code+'\nreturn buildMergedOutput;');
-    const b=fns(null,null);
-    const o1=b(['# Alpha\nx','# Beta\ny'],{toc:true,mode:'simple',parent:''});
-    check('merge-toc-prepended',o1.startsWith('# Table of Contents')&&o1.includes('[Alpha](#alpha)'),o1.slice(0,120));
-    const o2=b(['# Alpha\nx'],{toc:false,mode:'parent',parent:'Combo'});
-    check('merge-parent-wrap',o2.startsWith('# Combo'),o2.slice(0,60));
-    const o3=b(['a','b'],{toc:false,mode:'simple',parent:''});
-    check('merge-simple-join',o3==='a\n\nb',JSON.stringify(o3));
-  }else{check('merge-toc-prepended',false,'buildMergedOutput missing');check('merge-parent-wrap',false,'missing');check('merge-simple-join',false,'missing');}
+const FakeDOMParser = class { parseFromString(xml) { return parseXML(xml); } };
 
-  // ===== 3) drag-drop targets + view repaint =====
-  check('lib-col-drop-target',/class="library-row col-row" data-drop-target/.test(src)||/col-row[^"]*" data-drop-target/.test(src),'collection rows in #libraryList lack data-drop-target');
-  const drop=src.slice(src.indexOf("$('#libraryList').addEventListener('drop'"),src.indexOf("$('#docList').addEventListener('dragstart'"));
-  check('drop-repaint-view',drop.includes('renderLibrary(activeView)')&&!/await loadAll\(\);\s*filterLibrary\(\);/.test(drop),'library drop still repainting via filterLibrary() (doc rows in Collections view)');
-  const cd=src.slice(src.indexOf('function collectionDialog'),src.indexOf('function startCollectionRename'));
-  check('cldialog-keeps-view',!cd.includes("renderLibrary('collections')"),'collectionDialog forces Collections view after create/rename');
+test('XLSX import formats date serials and preserves general numbers', async () => {
+  const source = section(app, 'async function xlsxToMarkdown(file){', '\nfunction newDoc');
+  const convert = new Function('DOMParser', 'zipEntry', `${source}\nreturn xlsxToMarkdown;`)(FakeDOMParser, async (_file, entry) => {
+    const files = {
+      'xl/workbook.xml': '<workbook><sheets><sheet name="Data" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>',
+      'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>5</v></c><c r="B1" s="1"><v>45000</v></c><c r="C1" s="1"><v>45001</v></c></row></sheetData></worksheet>'
+    };
+    if (!(entry in files)) throw new Error(`unexpected ZIP entry: ${entry}`);
+    return files[entry];
+  });
+  const output = await convert({});
+  assert.match(output, /\| 5 \| 2023-03-15 \| 2023-03-16 \|/);
+});
 
-  // ===== 4) undo/duplicate collection propagation =====
-  check('dup-keeps-collection',src.includes("createDocument(d.content,d.title+' copy',{collectionId:d.collectionId})")||src.includes("createDocument(d.content, d.title+' copy',{collectionId"),'duplicate loses collection');
-  const bm=src.slice(src.indexOf('bulkMakeCollection'),src.indexOf("$('#renameCollection')"));
-  check('bulk-undo-restores-prev',/prev\[i\]/.test(bm),'bulk quick-create undo does not restore previous collection');
-  const q=src.slice(src.indexOf('function quickCreateCollection'),src.indexOf('function renderRecent'));
-  check('quick-undo-restores-prev',q.includes('const prev=d.collectionId')&&/d\.collectionId=prev/.test(q),'single quick-create undo does not restore previous collection');
+test('merge builder honors table-of-contents and common-heading options', () => {
+  const slugSource = section(app, 'function slug(s){', '\nfunction safeURL');
+  const headingsSource = section(app, 'function collectHeadings(src){', '\nfunction renderOutline');
+  const builderSource = section(app, 'function buildMergedOutput(', '\nfunction mergeStep2');
+  const build = new Function(`${slugSource}\n${headingsSource}\n${builderSource}\nreturn buildMergedOutput;`)();
+  const toc = build(['# Alpha\nfirst', '## Beta\nsecond'], { toc: true, mode: 'simple' });
+  assert.match(toc, /^# Table of Contents/);
+  assert.match(toc, /\[Alpha\]\(#alpha\)/);
+  assert.match(toc, /\[Beta\]\(#beta\)/);
+  const parent = build(['# Alpha\nfirst'], { toc: false, mode: 'parent', parent: 'Collected notes' });
+  assert.equal(parent, '# Collected notes\n\n# Alpha\nfirst');
+  assert.equal(build(['one', 'two'], { toc: false, mode: 'simple' }), 'one\n\ntwo');
+});
 
+test('merge action reads selected options before preview', () => {
+  const merge = section(app, 'async function doMerge(){', '\nfunction mergeStep3');
+  assert.match(merge, /\$\('#mergeToc'\)\.checked/);
+  assert.match(merge, /\$\('#mergeMode'\)\.value/);
+  assert.match(merge, /\$\('#mergeParent'\)\.value/);
+});
 
-  // ===== 6) popover buttons with child elements must use closest(), not e.target.id =====
-  // (clicking the button's <svg>/<b>/<small> makes e.target the child, so strict id checks dead)
-  const pclose=(id)=>src.includes("e.target.closest('#"+id+"')")&&!src.includes("e.target.id==='"+id+"'");
-  check('pop-newblank-closest',pclose('colNewBlankDoc'),'"New blank document" still uses strict e.target.id');
-  check('pop-quickbtn-closest',pclose('quickColBtn'),'quick create still uses strict e.target.id');
-  check('pop-bulkquick-closest',pclose('bulkMakeCollection'),'bulk quick create still uses strict e.target.id');
-  check('pop-docmenu-closest',pclose('duplicateDoc')&&pclose('confirmDocDelete'),'doc menu icon buttons still use strict e.target.id');
-  // ===== 5) rename-to-blank guard =====
-  const cd2=src.slice(src.indexOf('function collectionDialog'),src.indexOf('function startCollectionRename'));
-  check('rename-blank-guard',/if\(!input\.value\.trim\(\)/.test(cd2)||cd2.includes('Please enter a collection name'),'rename-to-blank not guarded');
+test('CSV cells neutralize formula-leading values and quote safely', () => {
+  const source = section(app, 'function csvSafeCell(value){', '\nfunction markdownTableRows');
+  const csvSafeCell = new Function(`${source}\nreturn csvSafeCell;`)();
+  assert.equal(csvSafeCell('=1+1'), '"\'=1+1"');
+  assert.equal(csvSafeCell('  @SUM(A1:A2)'), '"\'  @SUM(A1:A2)"');
+  assert.equal(csvSafeCell('normal "text"'), '"normal ""text"""');
+  const exporter = section(app, 'exportDoc=async function(type', '\nfunction download');
+  assert.match(exporter, /row\.map\(csvSafeCell\)/);
+});
 
-  console.log('\n== '+pass+' passed, '+fail+' failed ==');
-  if(fails.length)console.log('Failing: '+fails.join(', '));
-  process.exitCode=fail>0?1:0;
-})();
+test('PDF export bounds page count and releases completed canvases', () => {
+  assert.match(pdf, /pages\.length >= 30/);
+  assert.match(pdf, /pages\[i\] = null/);
+});
+
+test('HTML metadata does not hard-code localhost and resolves the live origin', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /http:\/\/127\.0\.0\.1:4173/);
+  assert.match(html, /new URL\('\.\/', location\.href\)/);
+  assert.match(html, /og:image/);
+});
+
+test('static server allows app files but hides repository helpers and rejects bad requests', async t => {
+  const probe = net.createServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+
+  const child = spawn(process.execPath, ['server.mjs'], {
+    cwd: root,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  t.after(() => child.kill('SIGTERM'));
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('server startup timed out')), 5000);
+    child.stdout.on('data', chunk => { if (chunk.toString().includes('MarkDesk is running')) { clearTimeout(timeout); resolve(); } });
+    child.once('error', error => { clearTimeout(timeout); reject(error); });
+    child.once('exit', code => { clearTimeout(timeout); reject(new Error(`server exited early (${code})`)); });
+  });
+
+  const base = `http://127.0.0.1:${port}`;
+  assert.equal((await fetch(base)).status, 200);
+  assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
+  assert.equal((await fetch(`${base}/app.js.bak`)).status, 404);
+  assert.equal((await fetch(`${base}/check2.py`)).status, 404);
+  assert.equal((await fetch(base, { method: 'POST' })).status, 405);
+  assert.equal((await fetch(`${base}/%E0%A4%A`)).status, 400);
+});

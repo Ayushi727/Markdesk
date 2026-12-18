@@ -10,7 +10,19 @@ Requires Node.js 18 or newer. From this folder, run:
 npm start
 ```
 
-Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). No account, install step, or external API is required.
+Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). No account, install step, or external API is required. The server listens on all interfaces for container previews; to keep it loopback-only, run `HOST=127.0.0.1 npm start`.
+
+The development server only serves the app entry points and files under `assets/`; it does not expose repository helper scripts or backups. Documents remain in the browser's IndexedDB, not on the server.
+
+## Tests
+
+Run the regression suite with:
+
+```sh
+npm test
+```
+
+The tests cover XLSX date conversion, merge options, CSV formula-injection protection, PDF page limits, deployment metadata, and the static server's file allowlist.
 
 > Note: existing local libraries created by the earlier **Folio** build open without migration. The underlying IndexedDB database name is unchanged.
 
@@ -23,7 +35,7 @@ Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). No account, install st
 - Use document actions for validation, link extraction, table of contents, CSV conversion, adding files, and merging saved documents.
 - Create, search, duplicate, organize, combine, and export locally saved documents. Select visible documents or choose all, then combine, move, delete, or download selections as a ZIP archive. "Add to collection" files the open document under a named group.
 - **Share a document** with the Share button. It uses the native Web Share API when available and always offers a copyable **read-only preview link** (`#doc=…`). The recipient opens that link on a device that has the document; MarkDesk loads it read-only in the preview pane so it can be viewed without editing. Because MarkDesk is private by design, to share the actual content across devices, export it as HTML or Markdown.
-- Export Markdown, text, HTML, structured JSON, CSV tables, and print to PDF through the browser.
+- Export Markdown, text, HTML, structured JSON, CSV tables, and PDF. PDF export is a local raster-based download capped at 30 pages to protect browser memory.
 - Create and restore a full JSON library backup; restore merges items and preserves existing documents when IDs collide.
 
 ## Search and findability
@@ -32,4 +44,4 @@ MarkDesk's head copy, titles, and metadata are tuned for search and for answer e
 
 ## Current limits
 
-PDF, legacy `.doc`, and legacy `.xls` extraction are not implemented. PDF export uses the browser print dialog. XLSX import reads the workbook sheets and DOCX import reads its text, headings, lists, and tables; advanced page layout and embedded media may not carry over. Account sync, URL extraction, and advanced Markdown profiles are not included. The preview handles common Markdown structures locally; it is intentionally not a full CommonMark/GFM parser. External images are shown as safe references in preview to avoid loading remote content; image links remain in exported Markdown.
+Legacy `.doc` and `.xls` extraction are not implemented. Large documents over 30 pages should be exported as Markdown or HTML rather than PDF. XLSX import reads the workbook sheets and DOCX import reads its text, headings, lists, and tables; advanced page layout and embedded media may not carry over. Account sync, URL extraction, and advanced Markdown profiles are not included. The preview handles common Markdown structures locally; it is intentionally not a full CommonMark/GFM parser. External images are shown as safe references in preview to avoid loading remote content; image links remain in exported Markdown.

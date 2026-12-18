@@ -1148,3 +1148,8 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .move-create-form{padding:8px 10px 10px;border-top:1px solid var(--line);margin-top:4px}
 .move-create-form .field-label{margin:0 0 5px}
 .move-create-form .modal-input{width:100%;}
+.doc-move-group{min-width:0}
+.move-to-panel{max-height:min(44vh,360px);overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.move-to-panel .pop-title{padding-top:5px}
+.move-chevron{flex:none;transition:transform .15s var(--ease)}
+#moveDocCollection[aria-expanded="true"] .move-chevron{transform:rotate(180deg)}

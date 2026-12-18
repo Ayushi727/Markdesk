@@ -477,21 +477,26 @@ test('document titles are used as export filenames, not injected into export con
   assert.doesNotMatch(importSource, /## \$\{x\.title\}/);
 });
 
-test('Move to offers existing collections and a working inline Quick create for one or many documents', () => {
-  const moveMenu = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
+test('sidebar Move to reveals a selectable collection list on hover and supports inline Quick create', () => {
+  const optionsSource = section(app, 'function collectionMoveOptions(ids){', '\nfunction wireQuickCollectionForm');
+  const menuSource = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
   const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
   const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
-  assert.match(moveMenu, /data-set-col=/);
-  assert.match(moveMenu, /e\.target\.closest\('\[data-set-col\]'\)/);
-  assert.match(moveMenu, /e\.target\.closest\('#quickColBtn'\)/);
-  assert.match(moveMenu, /quickCollectionForm/);
-  assert.match(moveMenu, /Create & move/);
-  assert.match(moveMenu, /save=\(\)=>createCollectionAndFile\(ids,input\.value\.trim\(\)\|\|suggested\)/);
+  const buildOptions = new Function('docs','collections','colHue','esc','nextCollectionName', `${optionsSource};return collectionMoveOptions;`)(
+    [{id:'d1',collectionId:null}], [{id:'c1',name:'Research'}], () => 210, String, () => 'New collection 1'
+  );
+  const options = buildOptions(['d1']);
+  assert.match(options.html, /data-set-col="c1"/);
+  assert.match(options.html, /New collection/);
+  assert.match(options.html, /Create & move/);
+  assert.match(options.html, /value="New collection 1"/);
+  assert.match(menuSource, /collectionMoveOptions\(ids\)/);
+  assert.match(menuSource, /moveDocumentsToCollection\(ids,destination\.dataset\.setCol\|\|null\)/);
   assert.match(bulk, /openMoveToMenu\(\[\.\.\.selected\]/);
-  assert.match(sidebarMenu, /Move to/);
-  assert.match(sidebarMenu, /moveDocCollection/);
-  assert.match(sidebarMenu, /chooseCollection\(id,anchor\)/);
-  assert.doesNotMatch(sidebarMenu, /deleteDoc/);
+  assert.match(sidebarMenu, /moveToPanel/);
+  assert.match(sidebarMenu, /addEventListener\('pointerenter',showMoveChoices\)/);
+  assert.match(sidebarMenu, /addEventListener\('focus',showMoveChoices\)/);
+  assert.match(sidebarMenu, /positionPopover\(\$\('#genericPopover'\),anchor\)/);
 });
 
 test('Move to files an unfiled single document through the same persisted path and supports undo', async () => {
@@ -507,7 +512,8 @@ test('Move to files an unfiled single document through the same persisted path a
     (message, label, undo) => actions.push({ type: 'toast', message, label, undo }),
     'documents', () => actions.push({ type: 'render' })
   );
-  assert.match(sidebarMenu, /chooseCollection\(id,anchor\)/);
+  assert.match(sidebarMenu, /addEventListener\('pointerenter',showMoveChoices\)/);
+  assert.match(sidebarMenu, /moveDocumentsToCollection\(\[id\],destination\.dataset\.setCol\|\|null\)/);
   assert.match(moveMenu, /targets\.length===1\?'MOVE TO'/);
   assert.doesNotMatch(app, /data-doc-file|data-file-col|File under…/);
   assert.equal(await move(['d1'], 'c1'), true);
@@ -524,7 +530,7 @@ test('Quick create suggests the next unused collection number and allows custom 
   assert.equal(next([])(),'New collection 1');
   assert.equal(next([{name:'New collection 1'},{name:'New collection 2'}])(),'New collection 3');
   assert.match(app,/input\.value\.trim\(\)\|\|suggested/);
-  assert.match(app,/id=\\"quickColInput\\"/);
+  assert.match(app,/id="quickColInput"/);
 });
 
 test('Quick create atomically creates a collection and files one or many documents without altering their content', async () => {

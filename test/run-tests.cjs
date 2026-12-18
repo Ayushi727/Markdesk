@@ -554,10 +554,14 @@ test('Quick create atomically creates a collection and files one or many documen
   assert.equal(typeof messages[0].undo,'function');
 });
 
-test('editor action buttons align in a stable three-column grid on narrow screens', () => {
+test('editor title and actions stay aligned without wrapping unpredictably', () => {
   const design=fs.readFileSync(path.join(root,'revamp.css'),'utf8');
+  assert.match(design,/\s*\.editor-heading>div:first-child\{flex:1 1 auto;min-width:0;\}/);
+  assert.match(design,/\s*\.heading-actions\{flex:0 0 auto;flex-wrap:nowrap;white-space:nowrap;\}/);
+  assert.match(design,/@media\(max-width:1100px\)\{\s*\.heading-actions\{width:100%;max-width:100%;flex:0 1 auto/);
   assert.match(design,/@media\(max-width:700px\)\{\s*\.heading-actions\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(design,/\.heading-actions>\.doc-menu-btn\{grid-column:3;grid-row:2/);
+  assert.match(design,/\s*\.heading-actions>\.button:nth-child\(4\)\{grid-column:1 \/ 3;\}/);
+  assert.match(design,/\s*\.heading-actions>\.doc-menu-btn\{grid-column:3;grid-row:2/);
 });
 
 test('collection sidebar delete icon is singular and preserves the selection-based document delete path', () => {

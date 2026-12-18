@@ -125,6 +125,21 @@ test('HTML metadata does not hard-code localhost and resolves the live origin', 
   assert.match(html, /og:image/);
 });
 
+test('Vercel is configured to deploy only the generated static site', async () => {
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  assert.equal(config.buildCommand, 'npm run build');
+  assert.equal(config.outputDirectory, 'dist');
+  const result = spawn(process.execPath, ['build.mjs'], { cwd: root, stdio: 'ignore' });
+  const [code] = await once(result, 'exit');
+  assert.equal(code, 0);
+  for (const file of ['index.html', 'styles.css', 'app.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
+    assert.ok(fs.existsSync(path.join(root, 'dist', file)), `missing build output: ${file}`);
+  }
+  for (const file of ['server.mjs', 'README.md', 'app.js.bak', 'check2.py']) {
+    assert.ok(!fs.existsSync(path.join(root, 'dist', file)), `unexpected published file: ${file}`);
+  }
+});
+
 test('static server allows app files but hides repository helpers and rejects bad requests', async t => {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1');

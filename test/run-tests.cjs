@@ -263,6 +263,19 @@ test('imports and backup restore bound untrusted file sizes and ZIP expansion', 
   assert.match(app, /readLimitedStream\(stream,25\*1024\*1024\)/);
   assert.match(app, /This backup is larger than the 50 MB restore limit/);
   assert.match(app, /backup\?\.version!==1/);
+  assert.match(app, /let importedBytes=0/);
+  const utf8Source = app.match(/function utf8ByteLength\(value,limit=Infinity\)\{[^\n]+\}/)?.[0];
+  assert.ok(utf8Source, 'bounded UTF-8 byte counter should exist');
+  const utf8ByteLength = new Function(`${utf8Source};return utf8ByteLength;`)();
+  assert.equal(utf8ByteLength('hello'), 5);
+  assert.equal(utf8ByteLength('café'), 5);
+  assert.equal(utf8ByteLength('🌿'), 4);
+  assert.equal(utf8ByteLength('🌿', 3), 4, 'byte counting should stop once the budget is exceeded');
+  assert.match(app, /importedBytes\+contentBytes>40\*1024\*1024/);
+  assert.match(app, /const MAX_PREVIEW_CHARS=500000,MAX_PREVIEW_LINES=8000/);
+  assert.match(app, /let id=uid\(\);while\(used\.has\(id\)\)id=uid\(\)/);
+  assert.match(app, /beforeunload',event=>\{if\(currentId&&!sharedView/);
+  assert.match(app, /portal,fencedframe,object,embed,form,button,input,select,textarea/);
 });
 
 test('workspace layout stays fluid and theme follows system preference safely', () => {
@@ -328,7 +341,7 @@ test('sidebar collection delete icon confirms deletion and keeps its documents u
   const confirmation = section(app, 'function showSidebarCollectionDeleteConfirmation(id,trigger){', '\nasync function deleteCollections');
   const clickHandler = section(app, "$('#docList').addEventListener('click'", "$('#docList').addEventListener('keydown'");
   const sidebarStyles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  assert.match(sidebar, /data-col-delete="\$\{c\.id\}"/);
+  assert.match(sidebar, /data-col-delete="\$\{esc\(c\.id\)\}"/);
   assert.match(sidebarStyles, /\.doc-group-actions button\{[\s\S]*?opacity:0/);
   assert.match(sidebarStyles, /\.doc-group-label:hover \.doc-group-actions button,.doc-group-actions button:focus\{opacity:1\}/);
   assert.match(sidebarStyles, /@media\(hover:none\)\{\.doc-group-actions button\{opacity:1\}\}/);
@@ -356,9 +369,9 @@ test('interactive document cards and row titles are keyboard reachable with visi
   assert.match(app, /function closePopover\(restoreFocus=true\)/);
   assert.match(documentMenu, /moveDocCollection/);
   assert.doesNotMatch(documentMenu, /deleteDoc/);
-  assert.match(app, /class="recent-card" data-id="\$\{d\.id\}" role="button" tabindex="0"/);
+  assert.match(app, /class="recent-card" data-id="\$\{esc\(d\.id\)\}" role="button" tabindex="0"/);
   assert.match(app, /recentGrid'\)\.addEventListener\('keydown'/);
-  assert.match(app, /data-open="\$\{d\.id\}" role="button" tabindex="0"/);
+  assert.match(app, /data-open="\$\{esc\(d\.id\)\}" role="button" tabindex="0"/);
   assert.match(app, /libraryList'\)\.addEventListener\('keydown'/);
   assert.match(app, /class="doc-name" aria-label="Open document/);
   assert.match(design, /\.recent-card:focus-visible/);

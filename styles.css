@@ -181,7 +181,12 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .doc-entry:hover .doc-file{opacity:1}
 .doc-entry .doc-file .ico{width:12px;height:12px}
 .doc-entry .doc-file:hover{background:var(--accent-soft);color:var(--accent)}
+.doc-entry .doc-drag-handle{width:16px;height:22px;flex:none;padding:0;border:0;background:transparent;color:var(--ink-4);opacity:0;cursor:grab;touch-action:none;user-select:none}
+.doc-entry .doc-drag-handle:active{cursor:grabbing}
+.doc-entry:hover .doc-drag-handle,.doc-entry .doc-drag-handle:focus-visible{opacity:1}
+.doc-entry .doc-drag-handle .ico{width:12px;height:12px}
 .doc-entry .doc-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(hover:none){.doc-entry .doc-drag-handle{width:28px;height:34px;opacity:.75}}
 .doc-entry .doc-more{margin-left:2px;opacity:0;transition:opacity .15s var(--ease);background:transparent;border:0;padding:3px}
 .doc-entry:hover .doc-more{opacity:1}
 .doc-entry .doc-more .ico{width:12px;height:12px}

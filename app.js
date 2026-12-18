@@ -85,7 +85,7 @@ function smartDefaultCollectionName(source='New collection'){const clean=(source
 function suggestedCollectionName(){if(currentId){const d=docs.find(x=>x.id===currentId);if(d)return smartDefaultCollectionName(d.title)}return ''}
 function renderSidebar(){
   const list=$('#docList');
-  const entry=d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="doc-entry ${d.id===currentId?'current':''}" data-id="${d.id}" draggable="true" data-draggable-doc="${d.id}" style="--dh:${c?colHue(c):0}"><i class="doc-dot${c?'':' no-col'}"></i><span class="doc-name">${esc(d.title)}</span>${c?'':'<button class="doc-file" data-doc-file="'+d.id+'" title="File under a collection" aria-label="File under a collection"><svg class="ico"><use href="#i-folder"/></svg></button>'}<button class="doc-more" data-doc-menu="${d.id}" aria-label="Options for ${esc(d.title)}" title="Document options"><svg class="ico"><use href="#i-dots"/></svg></button></div>`};
+  const entry=d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="doc-entry ${d.id===currentId?'current':''}" data-id="${d.id}" draggable="false" data-draggable-doc="${d.id}" style="--dh:${c?colHue(c):0}"><button type="button" class="doc-drag-handle" data-doc-drag-handle aria-label="Drag ${esc(d.title)} to a collection" title="Drag to move"><svg class="ico"><use href="#i-grip"/></svg></button><i class="doc-dot${c?'':' no-col'}"></i><span class="doc-name">${esc(d.title)}</span>${c?'':'<button class="doc-file" data-doc-file="'+d.id+'" title="File under a collection" aria-label="File under a collection"><svg class="ico"><use href="#i-folder"/></svg></button>'}<button class="doc-more" data-doc-menu="${d.id}" aria-label="Options for ${esc(d.title)}" title="Document options"><svg class="ico"><use href="#i-dots"/></svg></button></div>`};
   let html='';
   for(const c of collections){
     const group=docs.filter(d=>d.collectionId===c.id),expanded=expandedCollections.has(c.id);
@@ -98,7 +98,20 @@ function renderSidebar(){
   $('#docCount').textContent=docs.length;
 }
 function toggleSidebarCollection(id){if(expandedCollections.has(id))expandedCollections.delete(id);else expandedCollections.add(id);renderSidebar()}
-function showDocMenu(id,trigger){const d=docs.find(x=>x.id===id);if(!d)return;const anchor=trigger||document.querySelector('.doc-more[data-doc-menu="'+id+'"]')||$('#docMenu');openPopover(anchor,`<div class="pop-title">DOCUMENT OPTIONS</div><div class="pop-rename"><input id="renameDocInput" aria-label="Document title" value="${esc(d.title)}"><button class="button subtle" id="saveDocName">Rename</button></div><div class="pop-divider"></div><button class="pop-item" id="moveDocCollection"><svg class="ico"><use href="#i-folder"/></svg>Move to…</button><button class="pop-item" id="duplicateDoc"><svg class="ico"><use href="#i-copy"/></svg>Duplicate</button><div class="pop-divider"></div><button class="pop-item danger" id="deleteDoc"><svg class="ico"><use href="#i-trash"/></svg>Delete</button><div class="pop-confirm hidden" id="docDeleteConfirm"><span>Delete this document?</span><button class="button subtle" id="cancelDocDelete">Keep</button><button class="button danger" id="confirmDocDelete">Delete</button></div>`);$('#genericPopover').onclick=async e=>{if(e.target.id==='saveDocName'){d.title=$('#renameDocInput').value.trim()||'Untitled document';await persist(d);closePopover();if(currentId===id){$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title}}else if(e.target.id==='duplicateDoc'){closePopover();await createDocument(d.id===currentId&&!sharedView?editor.value:d.content,(d.id===currentId&&!sharedView?($('#docTitle').value.trim()||d.title):d.title)+' copy',{collectionId:d.collectionId||undefined})}else if(e.target.id==='moveDocCollection')chooseCollection(id,anchor);else if(e.target.id==='deleteDoc'){$('#docDeleteConfirm').classList.remove('hidden');$('#deleteDoc').classList.add('hidden')}else if(e.target.id==='cancelDocDelete'){$('#docDeleteConfirm').classList.add('hidden');$('#deleteDoc').classList.remove('hidden')}else if(e.target.id==='confirmDocDelete'){closePopover();await deleteDocuments([id])}}}
+async function renameDocument(id,value){
+  const d=docs.find(x=>x.id===id);if(!d)return false;
+  const name=String(value||'').trim()||'Untitled document';
+  if(currentId===id&&!sharedView){
+    $('#docTitle').value=name;markEdit();
+    if(!await flushPendingSave(id))return false;
+  }else{
+    try{await request(STORE,'readwrite',s=>s.put({...d,title:name,updated:Date.now()}));await loadAll()}
+    catch(error){toast(storageErrorMessage(error,'rename the document'));return false}
+  }
+  if(currentId===id){$('#docTitle').value=name;$('#crumbTitle').textContent=name}
+  return true;
+}
+function showDocMenu(id,trigger){const d=docs.find(x=>x.id===id);if(!d)return;const anchor=trigger||document.querySelector('.doc-more[data-doc-menu="'+id+'"]')||$('#docMenu');openPopover(anchor,`<div class="pop-title">DOCUMENT OPTIONS</div><div class="pop-rename"><input id="renameDocInput" aria-label="Document title" value="${esc(d.title)}"><button class="button subtle" id="saveDocName">Rename</button></div><div class="pop-divider"></div><button class="pop-item" id="moveDocCollection"><svg class="ico"><use href="#i-folder"/></svg>Move to…</button><button class="pop-item" id="duplicateDoc"><svg class="ico"><use href="#i-copy"/></svg>Duplicate</button><div class="pop-divider"></div><button class="pop-item danger" id="deleteDoc"><svg class="ico"><use href="#i-trash"/></svg>Delete</button><div class="pop-confirm hidden" id="docDeleteConfirm"><span>Delete this document?</span><button class="button subtle" id="cancelDocDelete">Keep</button><button class="button danger" id="confirmDocDelete">Delete</button></div>`);$('#genericPopover').onclick=async e=>{if(e.target.id==='saveDocName'){if(!await renameDocument(id,$('#renameDocInput').value))return;closePopover()}else if(e.target.id==='duplicateDoc'){closePopover();await createDocument(d.id===currentId&&!sharedView?editor.value:d.content,(d.id===currentId&&!sharedView?($('#docTitle').value.trim()||d.title):d.title)+' copy',{collectionId:d.collectionId||undefined})}else if(e.target.id==='moveDocCollection')chooseCollection(id,anchor);else if(e.target.id==='deleteDoc'){$('#docDeleteConfirm').classList.remove('hidden');$('#deleteDoc').classList.add('hidden')}else if(e.target.id==='cancelDocDelete'){$('#docDeleteConfirm').classList.add('hidden');$('#deleteDoc').classList.remove('hidden')}else if(e.target.id==='confirmDocDelete'){closePopover();await deleteDocuments([id])}}}
 function chooseCollection(id,trigger){
   const d=docs.find(x=>x.id===id);if(!d)return;
   const anchor=trigger||document.querySelector(`.doc-more[data-doc-menu="${id}"]`)||$('#docMenu');
@@ -445,12 +458,14 @@ editor.addEventListener('paste',e=>{const html=e.clipboardData?.getData('text/ht
 $('#docTitle').addEventListener('input',()=>{if(currentId)markEdit()});
 $('#docTitle').addEventListener('blur',()=>{const d=docs.find(x=>x.id===currentId);if(d){d.title=$('#docTitle').value.trim()||'Untitled document';$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title;flushPendingSave(currentId)}});
 $('#docList').addEventListener('click',e=>{
+  if(suppressSidebarClick){e.preventDefault();e.stopImmediatePropagation();suppressSidebarClick=false;return}
   const colToggle=e.target.closest('[data-col-toggle]');if(colToggle&&!e.target.closest('.col-rename-input')){toggleSidebarCollection(colToggle.dataset.colToggle);return}
   const menu=e.target.closest('[data-doc-menu]');if(menu){e.stopPropagation();showDocMenu(menu.dataset.docMenu,menu);return}
   const file=e.target.closest('[data-doc-file]');if(file){e.stopPropagation();chooseCollection(file.dataset.docFile,file);return}
   const addCol=e.target.closest('[data-col-add]');if(addCol){e.stopPropagation();addDocumentsToCollection(addCol.dataset.colAdd,addCol);return}
   const renCol=e.target.closest('[data-col-rename]');if(renCol){e.stopPropagation();startCollectionRename(renCol.dataset.colRename,renCol);return}
   const delCol=e.target.closest('[data-col-del]');if(delCol){e.stopPropagation();collectionDeleteConfirm(delCol.dataset.colDel,delCol);return}
+  if(e.target.closest('[data-doc-drag-handle]'))return;
   const row=e.target.closest('[data-id]');if(row)openDoc(row.dataset.id)
 });
 $('#docList').addEventListener('keydown',e=>{const toggle=e.target.closest('[data-col-toggle]');if(toggle&&!e.target.closest('.col-rename-input')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleSidebarCollection(toggle.dataset.colToggle)}});
@@ -542,30 +557,71 @@ $('#libraryList').addEventListener('drop', async e => {
     filterLibrary();
   });
 });
-// Drag and drop for sidebar doc entries and collection targets.
-let sidebarDragSrcId = null;
+// Move a sidebar document between collections, with an undo that resolves the refreshed record.
+async function moveSidebarDocument(id,targetCollectionId){
+  const doc=docs.find(d=>d.id===id);if(!doc)return false;
+  const previousCollectionId=doc.collectionId||null,target=targetCollectionId||null;
+  if(previousCollectionId===target)return false;
+  doc.collectionId=target;
+  if(!await putDocs([id])){doc.collectionId=previousCollectionId;return false}
+  if(target)expandedCollections.add(target);
+  await loadAll();
+  toastAction(`Moved "${doc.title}" ${target?'to this collection':'out of its collection'}`,'Undo',async()=>{
+    const live=docs.find(d=>d.id===id);if(!live)return;
+    const movedCollectionId=live.collectionId||null;live.collectionId=previousCollectionId;
+    if(!await putDocs([id])){live.collectionId=movedCollectionId;return}
+    if(previousCollectionId)expandedCollections.add(previousCollectionId);
+    await loadAll();
+  });
+  return true;
+}
+let sidebarPointerDrag=null,suppressSidebarClick=false;
 const clearSidebarDropState=()=>{
   $('#docList').classList.remove('drag-over-unfiled');
   $('#docList').querySelectorAll('.drag-over,.drag-over-top,.drag-over-bottom').forEach(el=>el.classList.remove('drag-over','drag-over-top','drag-over-bottom'));
 };
-$('#docList').addEventListener('dragstart',e=>{
-  const row=e.target.closest('[data-draggable-doc]');if(!row)return;
-  sidebarDragSrcId=row.dataset.draggableDoc;
-  e.dataTransfer.setData('text/plain',sidebarDragSrcId);e.dataTransfer.effectAllowed='move';
-  row.classList.add('dragging');
+function sidebarDropTargetAt(x,y){
+  const list=$('#docList'),under=document.elementFromPoint(x,y);
+  if(!under||!list.contains(under))return null;
+  const group=under.closest('[data-drop-target]');
+  return {group,id:group?.dataset.dropTarget||null};
+}
+function paintSidebarDropTarget(point){
+  clearSidebarDropState();if(!point)return;
+  if(point.group)point.group.classList.add('drag-over');
+  else $('#docList').classList.add('drag-over-unfiled');
+}
+async function finishSidebarPointerDrag(e,commit){
+  const drag=sidebarPointerDrag;if(!drag||drag.pointerId!==e.pointerId)return;
+  sidebarPointerDrag=null;drag.row.classList.remove('dragging');clearSidebarDropState();
+  if(!drag.active||!commit)return;
+  suppressSidebarClick=true;setTimeout(()=>{suppressSidebarClick=false},0);
+  const target=sidebarDropTargetAt(e.clientX,e.clientY);
+  if(target)await moveSidebarDocument(drag.id,target.id);
+}
+$('#docList').addEventListener('pointerdown',e=>{
+  const row=e.target.closest('[data-draggable-doc]'),handle=e.target.closest('[data-doc-drag-handle]');
+  if(!row||e.button!==0||e.isPrimary===false)return;
+  if(e.pointerType!=='mouse'&&!handle)return;
+  if(e.target.closest('button')&&!handle)return;
+  sidebarPointerDrag={id:row.dataset.draggableDoc,row,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,active:false};
 });
-$('#docList').addEventListener('dragend',e=>{
-  e.target.closest('[data-draggable-doc]')?.classList.remove('dragging');
-  sidebarDragSrcId=null;clearSidebarDropState();
+document.addEventListener('pointermove',e=>{
+  const drag=sidebarPointerDrag;if(!drag||drag.pointerId!==e.pointerId)return;
+  if(!drag.active&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<6)return;
+  drag.active=true;drag.row.classList.add('dragging');if(e.cancelable)e.preventDefault();
+  const list=$('#docList'),rect=list.getBoundingClientRect();
+  if(e.clientY<rect.top+28)list.scrollTop-=12;else if(e.clientY>rect.bottom-28)list.scrollTop+=12;
+  paintSidebarDropTarget(sidebarDropTargetAt(e.clientX,e.clientY));
 });
+document.addEventListener('pointerup',e=>finishSidebarPointerDrag(e,true));
+document.addEventListener('pointercancel',e=>finishSidebarPointerDrag(e,false));
+// Keep native drops enabled for documents dragged from the main Library view into the sidebar.
 $('#docList').addEventListener('dragover',e=>{
   e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';
   const target=e.target.closest('[data-drop-target]');
-  if(!target){$('#docList').classList.add('drag-over-unfiled');return}
-  $('#docList').classList.remove('drag-over-unfiled');target.classList.add('drag-over');
-  const rect=target.getBoundingClientRect(),middle=rect.top+rect.height/2;
-  target.classList.toggle('drag-over-top',e.clientY<middle);
-  target.classList.toggle('drag-over-bottom',e.clientY>=middle);
+  if(target){$('#docList').classList.remove('drag-over-unfiled');target.classList.add('drag-over')}
+  else $('#docList').classList.add('drag-over-unfiled');
 });
 $('#docList').addEventListener('dragleave',e=>{
   const target=e.target.closest('[data-drop-target]');
@@ -573,26 +629,8 @@ $('#docList').addEventListener('dragleave',e=>{
   if(!e.relatedTarget||!$('#docList').contains(e.relatedTarget))$('#docList').classList.remove('drag-over-unfiled');
 });
 $('#docList').addEventListener('drop',async e=>{
-  e.preventDefault();
-  const target=e.target.closest('[data-drop-target]');
-  const targetColId=target?.dataset.dropTarget||null;
-  const draggedId=sidebarDragSrcId||e.dataTransfer.getData('text/plain');
-  sidebarDragSrcId=null;clearSidebarDropState();
-  if(!draggedId)return;
-  const doc=docs.find(d=>d.id===draggedId);if(!doc)return;
-  const previousCollectionId=doc.collectionId||null;
-  if(previousCollectionId===targetColId)return;
-  doc.collectionId=targetColId;
-  if(!await putDocs([doc.id])){doc.collectionId=previousCollectionId;return}
-  if(targetColId)expandedCollections.add(targetColId);
-  await loadAll();
-  toastAction(`Moved "${doc.title}" ${targetColId?'to this collection':'out of its collection'}`,'Undo',async()=>{
-    const live=docs.find(d=>d.id===draggedId);if(!live)return;
-    const movedCollectionId=live.collectionId||null;live.collectionId=previousCollectionId;
-    if(!await putDocs([live.id])){live.collectionId=movedCollectionId;return}
-    if(previousCollectionId)expandedCollections.add(previousCollectionId);
-    await loadAll();
-  });
+  e.preventDefault();const id=e.dataTransfer.getData('text/plain');clearSidebarDropState();
+  if(id)await moveSidebarDocument(id,e.target.closest('[data-drop-target]')?.dataset.dropTarget||null);
 });
 $('#bulkDelete').onclick=()=>showDeleteConfirmation([...selected],false);
 $('#clearAllDocs').onclick=()=>showDeleteConfirmation(docs.map(d=>d.id),true);

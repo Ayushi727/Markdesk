@@ -125,15 +125,15 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
-test('sidebar documents support native mouse drag and touch-handle moves without text selection', async () => {
+test('sidebar document dragging uses pointer capture across input types and preserves external drops', async () => {
   const source = section(app, '// Move a sidebar document between collections', "$('#bulkDelete')");
   const sidebarMarkup = section(app, 'function renderSidebar(){', '\nfunction toggleSidebarCollection');
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  assert.match(sidebarMarkup, /draggable="true"/);
+  assert.match(sidebarMarkup, /draggable="false"/);
   assert.match(css, /\.doc-entry\s*\{[^}]*user-select:\s*none/);
   const handlers = {}, documentHandlers = {}, flags = new Set(), persisted = [{ id: 'doc-1', title: 'Note', content: '', collectionId: 'source' }];
   const docs = persisted.map(d => ({ ...d })), expanded = new Set(), undo = [];
-  let pointTarget, pointerDownPrevented = 0;
+  let pointTarget, pointerDownPrevented = 0, capturedPointer = null;
   const docList = {
     classList: { add: x => flags.add(x), remove: (...xs) => xs.forEach(x => flags.delete(x)) },
     querySelectorAll: () => [], contains: el => el === dropGroup || el === docList, closest: () => null,
@@ -143,34 +143,34 @@ test('sidebar documents support native mouse drag and touch-handle moves without
   const document = { addEventListener: (name, fn) => { documentHandlers[name] = fn; }, elementFromPoint: () => pointTarget };
   const $ = selector => selector === '#docList' ? docList : null;
   const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers',`${source}\nreturn handlers;`);
-  const registered = setup($, docs, async () => { persisted.splice(0,persisted.length,...docs.map(d=>({...d}))); return true; }, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (...args) => undo.push(args[2]), expanded, document, handlers);
+  setup($, docs, async () => { persisted.splice(0,persisted.length,...docs.map(d=>({...d}))); return true; }, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (...args) => undo.push(args[2]), expanded, document, handlers);
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
-  const row = { dataset: { draggableDoc: 'doc-1' }, classList: { add() {}, remove() {} } };
+  const row = { dataset: { draggableDoc: 'doc-1' }, classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; } };
   const pointerTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : null };
-  const transfer = { data: '', setData(_type,value){this.data=value}, effectAllowed: '' };
-  pointTarget = dropGroup;
-  handlers.dragstart({ target: pointerTarget, dataTransfer: transfer, preventDefault() { throw Error('document row should be natively draggable'); } });
-  assert.equal(transfer.data, 'doc-1', 'native drag should carry the source document id');
-  assert.equal(transfer.effectAllowed, 'move');
-  await handlers.drop({ preventDefault(){}, dataTransfer: { getData: () => transfer.data }, target: dropGroup });
+  const movePointer = async (pointerType, pointerId, target) => {
+    pointTarget = target;
+    const handle = pointerType==='touch' ? {} : null;
+    const eventTarget = handle ? { closest: selector => selector==='[data-draggable-doc]' ? row : selector==='[data-doc-drag-handle]'||selector==='button' ? handle : null } : pointerTarget;
+    handlers.pointerdown({ target: eventTarget, button: pointerType==='mouse'?0:-1, isPrimary: true, pointerType, pointerId, clientX: 0, clientY: 100, cancelable: true, preventDefault() { pointerDownPrevented++; } });
+    documentHandlers.pointermove({ pointerId, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
+    await documentHandlers.pointerup({ pointerId, clientX: 12, clientY: 100 });
+  };
+
+  await movePointer('mouse', 4, dropGroup);
+  assert.equal(capturedPointer, 4, 'mouse and touchpad drags should capture the pointer');
+  assert.equal(pointerDownPrevented, 1, 'mouse down should prevent text selection immediately');
   assert.equal(docs[0].collectionId, 'destination');
   assert.ok(expanded.has('destination'));
   await undo[0]();
   assert.equal(docs[0].collectionId, 'source', 'undo must update the reloaded document object');
 
-  const touchHandle = {}, touchTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : selector==='[data-doc-drag-handle]'||selector==='button' ? touchHandle : null };
-  const moveTouch = async (pointerId, target) => {
-    handlers.pointerdown({ target: touchTarget, button: -1, isPrimary: true, pointerType: 'touch', pointerId, clientX: 0, clientY: 100, cancelable: true, preventDefault() { pointerDownPrevented++; } });
-    documentHandlers.pointermove({ pointerId, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
-    await documentHandlers.pointerup({ pointerId, clientX: 12, clientY: 100 });
-  };
-  pointTarget = docList;
-  await moveTouch(5, docList);
-  assert.equal(docs[0].collectionId, null, 'touch drop outside a collection should unfile the document');
-  pointTarget = dropGroup;
-  await moveTouch(6, dropGroup);
-  assert.equal(docs[0].collectionId, 'destination', 'touch drag handle should move a document too');
-  assert.equal(pointerDownPrevented, 2, 'touch drag must prevent selection and browser gestures on pointer down');
+  await movePointer('mouse', 5, docList);
+  assert.equal(docs[0].collectionId, null, 'mouse drag outside a collection should unfile the document');
+  await handlers.drop({ preventDefault(){}, dataTransfer: { getData: () => 'doc-1' }, target: dropGroup });
+  assert.equal(docs[0].collectionId, 'destination', 'native drops from the Library view should remain supported');
+  await movePointer('touch', 6, docList);
+  assert.equal(docs[0].collectionId, null, 'touch handle drop outside a collection should unfile the document');
+  assert.equal(pointerDownPrevented, 3, 'mouse and touch drags must prevent default selection/gestures');
 });
 
 test('document rename persists the editor title for active and inactive documents', async () => {

@@ -14,6 +14,10 @@ Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). No account, install st
 
 The development server only serves the app entry points and files under `assets/`; it does not expose repository helper scripts or backups. Documents remain in the browser's IndexedDB, not on the server.
 
+## Deploy to Vercel
+
+This is a static browser app, not a persistent Node server. `vercel.json` runs `npm run build` and publishes the isolated `dist/` output, so Vercel does not try to run `server.mjs` as a web server or expose repository helper files. The same build can be checked locally with `npm run build`.
+
 ## Tests
 
 Run the regression suite with:

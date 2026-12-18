@@ -592,6 +592,28 @@ test('CSV cells neutralize formula-leading values and quote safely', () => {
   assert.match(exporter, /row\.map\(csvSafeCell\)/);
 });
 
+test('share links carry portable, read-only document snapshots for other devices', async () => {
+  const codecSource=section(app,'const MAX_PORTABLE_SHARE_BYTES=','\nasync function shareDocument');
+  const shareFlow=section(app,'async function shareDocument(){','\nfunction copyShareLink');
+  const openFlow=section(app,'async function openSharedPreview(source,portable=false){','\n$(\'#shareBtn\').onclick=shareDocument;');
+  const initFlow=section(app,'async function init(){','\ninit();');
+  const codec=new Function(`${codecSource};return {encodePortableShare,decodePortableShare,MAX_PORTABLE_SHARE_BYTES};`)();
+  const doc={title:'Résumé 🌿',content:'# Cross-device preview\\n\\nShared from another browser.'};
+  const token=await codec.encodePortableShare(doc);
+  assert.match(token,/^[gu]\./);
+  assert.ok(token.length<60000);
+  assert.deepEqual(await codec.decodePortableShare(token),doc);
+  await assert.rejects(codec.encodePortableShare({title:'Large',content:'x'.repeat(codec.MAX_PORTABLE_SHARE_BYTES+1)}),/size limit/);
+  assert.match(shareFlow,/url\.hash='share='\+token/);
+  assert.match(shareFlow,/encodePortableShare\(d\)/);
+  assert.match(openFlow,/decodePortableShare\(source\)/);
+  assert.match(openFlow,/currentId=sharedDoc\.id\|\|null/);
+  assert.match(initFlow,/location\.hash\.startsWith\('#share='\)/);
+  assert.match(initFlow,/location\.hash\.startsWith\('#doc='\)/,'older same-browser links stay supported');
+  assert.match(indexHtml,/id="shareCopy"/);
+  assert.match(app,/\$\('#shareCopy'\)\.onclick=async/);
+});
+
 test('PDF export bounds page count and releases completed canvases', () => {
   assert.match(pdf, /pages\.length >= 30/);
   assert.match(pdf, /pages\[i\] = null/);

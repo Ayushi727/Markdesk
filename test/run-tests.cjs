@@ -134,6 +134,19 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
+test('Workspace is not marked as the current section while a document is open', () => {
+  const source = section(app, 'function showView(view,preserveDocument=false,skipHistory=false){', '\nfunction smartDefaultCollectionName');
+  const makeNode = () => ({ hidden:false, classList:{toggle(name,value){this[name]=value}}, setAttribute(name,value){this[name]=value}, removeAttribute(name){delete this[name]} });
+  const nodes = new Map(['#crumbTitle','#dirtyDot','#saveState'].map(id=>[id,makeNode()]));
+  const nav = ['workspace','documents','collections','settings'].map(view=>Object.assign(makeNode(),{dataset:{view}}));
+  const welcome=makeNode(),editorView=makeNode(),libraryView=makeNode(),settingsView=makeNode();
+  const mount=new Function('$','$$','welcome','editorView','libraryView','settingsView','nav',`let activeView='workspace',restoringNavigation=false,currentId='doc-1',sharedView=false;const rememberNavigation=()=>{},renderLibrary=()=>{},syncJourneyBack=()=>{};${source};return {showView,nav}`)(id=>nodes.get(id),()=>nav,welcome,editorView,libraryView,settingsView,nav);
+  mount.showView('workspace',true,true);
+  assert.equal(nav.find(x=>x.dataset.view==='workspace').classList.active,false);
+  assert.equal(nav.find(x=>x.dataset.view==='workspace')['aria-current'],undefined);
+  assert.equal(nav.find(x=>x.dataset.view==='documents').classList.active,false);
+});
+
 test('Workspace navigation returns to the capture home and honors pending-save failure', async () => {
   const source = section(app, 'async function navigateHome(){', '\nfunction smartDefaultCollectionName');
   let flushResult=true,flushCalls=0,remembered=0,exited=0,shown=[];

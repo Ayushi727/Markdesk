@@ -40,8 +40,8 @@ npm test
 npm run build
 ```
 
-The regression suite covers document workflows, imports, CSV safety, sharing compatibility, deployment routing, and the development server's file allowlist.
+The regression suite covers document workflows, concurrent-save protection, bounded imports, CSV safety, sharing compatibility, deployment routing, and the development server's file allowlist. See [RESILIENCE.md](RESILIENCE.md) for the failure-mode review, operational limits, and scenarios that still need real-device verification.
 
 ## Current limits
 
-Legacy `.doc` and `.xls` extraction is not implemented. URL imports require a public direct-download link whose host permits browser access (CORS), and are limited to 20 MB. DOCX import reads text, headings, lists, and tables; XLSX import reads workbook sheets. Advanced page layout and embedded media may not carry over. The Markdown renderer supports common structures but is not a complete CommonMark/GFM implementation. External image content is not loaded into the preview; image links remain available in the source/export.
+Legacy `.doc` and `.xls` extraction is not implemented. URL imports require a public direct-download link whose host permits browser access (CORS), and are limited to 20 MB. Local imports accept up to 50 files (20 MB each, 50 MB total); CSV conversion is capped at 100,000 rows or 250,000 cells, and XLSX conversion at 100,000 rows per sheet, 1,000 columns, and 250,000 workbook cells. Converted text is limited to 20 MB per file and 40 MB per import batch. Backup restore is limited to 50 MB. DOCX import reads text, headings, lists, and tables; XLSX import reads workbook sheets. Advanced page layout and embedded media may not carry over. The Markdown renderer supports common structures but is not a complete CommonMark/GFM implementation. External image content is not loaded into the preview; image links remain available in the source/export.

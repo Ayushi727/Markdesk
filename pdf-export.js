@@ -5,14 +5,27 @@ window.createMarkDeskPdf = async function createMarkDeskPdf(doc) {
   const pages = [];
   let canvas, ctx, y, inCode = false;
 
+  function finishPage() {
+    if (!canvas) return;
+    ctx.fillStyle = '#e5e5eb'; ctx.fillRect(margin, pageH - 82, contentW, 2);
+    ctx.font = '22px "DM Sans",Arial,sans-serif'; ctx.fillStyle = '#777783'; ctx.fillText('MarkDesk', margin, pageH - 62);
+    const label = `Page ${pages.length + 1}`; ctx.fillText(label, pageW - margin - ctx.measureText(label).width, pageH - 62);
+    const dataUrl = canvas.toDataURL('image/jpeg', .9);
+    const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), image = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) image[i] = binary.charCodeAt(i);
+    pages.push(image);
+    canvas.width = 0; canvas.height = 0; canvas = null; ctx = null;
+  }
+
   function newPage() {
+    finishPage();
     if (pages.length >= 30) throw new Error('PDF export is limited to 30 pages to protect browser memory. Export as Markdown or HTML for larger documents.');
     canvas = document.createElement('canvas');
     canvas.width = pageW; canvas.height = pageH;
     ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('This browser could not allocate a PDF page. Try exporting a shorter document.');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, pageW, pageH); ctx.textBaseline = 'top';
     y = margin;
-    pages.push(canvas);
   }
 
   function wrap(text, font, width) {
@@ -95,21 +108,8 @@ window.createMarkDeskPdf = async function createMarkDeskPdf(doc) {
     write(inline(paragraph)); y += 8;
   }
 
-  pages.forEach((page, i) => {
-    const c = page.getContext('2d'); c.fillStyle = '#e5e5eb'; c.fillRect(margin, pageH - 82, contentW, 2);
-    c.font = '22px "DM Sans",Arial,sans-serif'; c.fillStyle = '#777783'; c.fillText('MarkDesk', margin, pageH - 62);
-    const label = `${i + 1} / ${pages.length}`; c.fillText(label, pageW - margin - c.measureText(label).width, pageH - 62);
-  });
-
-  const images = [];
-  for (let i = 0; i < pages.length; i++) {
-    const page = pages[i];
-    const jpeg = await new Promise((resolve, reject) => page.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not render a PDF page')), 'image/jpeg', .9));
-    images.push(new Uint8Array(await jpeg.arrayBuffer()));
-    pages[i] = null; // Release the high-resolution canvas as soon as its compressed page is captured.
-  }
-  canvas = null;
-  ctx = null;
+  finishPage();
+  const images = pages;
   const ascii = text => Uint8Array.from(text, c => c.charCodeAt(0) & 255), header = ascii('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'), chunks = [header], offsets = [0]; let size = header.length;
   const addObject = (id, body) => { offsets[id] = size; const object = [ascii(`${id} 0 obj\n`), ...body, ascii('\nendobj\n')]; chunks.push(...object); size += object.reduce((n, part) => n + part.length, 0); };
   const pageRefs = images.map((_, i) => 3 + i * 3), objectCount = 2 + images.length * 3;

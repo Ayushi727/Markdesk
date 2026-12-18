@@ -23,6 +23,7 @@ function rateLimited(req) {
     else recentCreates.delete(key);
   }
   const address = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+  if (!recentCreates.has(address) && recentCreates.size >= 5000) return true;
   const timestamps = recentCreates.get(address) || [];
   if (timestamps.length >= 20) return true;
   timestamps.push(now);

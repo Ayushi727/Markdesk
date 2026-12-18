@@ -205,6 +205,9 @@ test('collections show totals, support visible bulk selection, and preserve docu
   assert.match(html, /id="libraryHeadingText"/);
   assert.match(app, /\$\('#libraryHeadingText'\)\.textContent/);
   assert.match(app, /selectedCollections=new Set\(\)/);
+  const selectionStatus = section(app, 'function updateSelectionStatus(){', '\nfunction filterLibrary');
+  assert.match(selectionStatus, /\$\('#selectedCount'\)\.textContent=`\$\{count\} selected`/);
+  assert.doesNotMatch(selectionStatus, /choose one more to combine/);
   assert.match(app, /data-select-col=/);
   assert.match(app, /showDeleteCollectionsConfirmation\(\[\.\.\.selectedCollections\]\)/);
   assert.match(app, /stores\[STORE\]\.put\(\{\.\.\.d,collectionId:null,updated:now\}\)/);
@@ -479,10 +482,9 @@ test('document titles are used as export filenames, not injected into export con
   assert.doesNotMatch(importSource, /## \$\{x\.title\}/);
 });
 
-test('sidebar Move to branches out to a selectable submenu on hover and supports inline Quick create', () => {
+test('Move to uses direct pickers in Documents and bulk actions, with a branch-out submenu in document options', () => {
   const optionsSource = section(app, 'function collectionMoveOptions(ids){', '\nfunction closeMoveToPopover');
-  const menuSource = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
-  const submenuSource = section(app, 'function openMoveToSubmenu(trigger,ids){', '\nfunction openMoveToMenu');
+  const submenuSource = section(app, 'function openMoveToSubmenu(trigger,ids){', '\nfunction quickCreateCollection');
   const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
   const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction openDirectCollectionPicker');
   const directPicker = section(app, 'function openDirectCollectionPicker(ids,trigger){', '\nfunction chooseCollection');
@@ -496,14 +498,12 @@ test('sidebar Move to branches out to a selectable submenu on hover and supports
   assert.match(options.html, /New collection/);
   assert.match(options.html, /Create & move/);
   assert.match(options.html, /value="New collection 1"/);
-  assert.match(menuSource, /aria-haspopup="true"/);
-  assert.match(menuSource, /openMoveToSubmenu\(moveButton,ids\)/);
-  assert.doesNotMatch(menuSource, /collectionMoveOptions|data-set-col|quickColBtn/);
   assert.match(submenuSource, /positionMoveToPopover\(pop,trigger\)/);
   assert.match(submenuSource, /pop\.onpointerenter/);
   assert.match(submenuSource, /pop\.onfocusout/);
   assert.match(submenuSource, /e\.key==='Escape'\|\|e\.key==='ArrowLeft'/);
-  assert.match(bulk, /openMoveToMenu\(\[\.\.\.selected\]/);
+  assert.match(bulk, /openDirectCollectionPicker\(\[\.\.\.selected\]/);
+  assert.doesNotMatch(app, /function openMoveToMenu\(/);
   assert.match(sidebarMenu, /openMoveToSubmenu\(moveButton,\[id\]\)/);
   assert.match(sidebarMenu, /addEventListener\('pointerenter',showMoveChoices\)/);
   assert.match(sidebarMenu, /addEventListener\('focus',showMoveChoices\)/);
@@ -516,9 +516,8 @@ test('sidebar Move to branches out to a selectable submenu on hover and supports
 });
 
 test('Move to files an unfiled single document through the same persisted path and supports undo', async () => {
-  const moveSource = section(app, 'async function moveDocumentsToCollection(ids,collectionId){', '\nfunction openMoveToMenu');
-  const submenu = section(app, 'function openMoveToSubmenu(trigger,ids){', '\nfunction openMoveToMenu');
-  const moveMenu = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
+  const moveSource = section(app, 'async function moveDocumentsToCollection(ids,collectionId){', '\nfunction collectionMoveOptions');
+  const submenu = section(app, 'function openMoveToSubmenu(trigger,ids){', '\nfunction quickCreateCollection');
   const doc = { id: 'd1', title: 'Note', content: 'Keep this body', collectionId: null };
   const actions = [];
   const move = new Function('docs','collections','currentId','sharedView','flushPendingSave','persist','closePopover','toastAction','activeView','renderLibrary', `${moveSource};return moveDocumentsToCollection;`)(
@@ -529,8 +528,6 @@ test('Move to files an unfiled single document through the same persisted path a
     'documents', () => actions.push({ type: 'render' })
   );
   assert.match(submenu, /moveDocumentsToCollection\(ids,destination\.dataset\.setCol\|\|null\)/);
-  assert.match(moveMenu, /MOVE \$\{targets\.length\} DOCUMENT/);
-  assert.doesNotMatch(moveMenu, /collectionMoveOptions|data-set-col/);
   assert.doesNotMatch(app, /data-doc-file|data-file-col|File under…/);
   assert.equal(await move(['d1'], 'c1'), true);
   assert.equal(doc.collectionId, 'c1');

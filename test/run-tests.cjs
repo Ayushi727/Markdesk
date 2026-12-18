@@ -175,8 +175,9 @@ test('workspace uses a cursor-reactive abstract backdrop without object imagery'
   const ambient = fs.readFileSync(path.join(root, 'ambient.js'), 'utf8');
   assert.match(html, /type=\"module\" src=\"ambient\.js/);
   assert.doesNotMatch(html, /welcomeScene|welcome-ambient|ambient-fallback/);
-  assert.match(design, /radial-gradient\(520px circle at var\(--pointer-x\) var\(--pointer-y\)/);
-  assert.match(design, /\.welcome\.is-interacting::before/);
+  assert.match(design, /radial-gradient\(560px circle at var\(--pointer-x\) var\(--pointer-y\)/);
+  assert.match(design, /\.main\.is-interacting::before/);
+  assert.match(ambient, /querySelector\('\.main'\)/);
   assert.match(design, /prefers-reduced-motion:reduce/);
   assert.match(ambient, /pointermove/);
   assert.match(ambient, /requestAnimationFrame/);

@@ -1,4 +1,4 @@
-const workspace = document.querySelector('#welcome');
+const workspace = document.querySelector('.main');
 const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 

@@ -112,6 +112,12 @@ test('IndexedDB transactions are serialized and aborted transactions reject', as
   await assert.rejects(aborting.request('documents', 'readwrite', () => { throw new Error('bad operation'); }), /bad operation/);
 });
 
+test('collection new-document menu handles clicks on nested button content', () => {
+  const source = section(app, 'function addDocumentsToCollection(colId,trigger){', '\nfunction collectionDeleteConfirm');
+  assert.match(source, /e\.target\.closest\('#colNewBlankDoc'\)/);
+  assert.match(source, /createDocument\('', 'Untitled document', \{collectionId:colId\}\)/);
+});
+
 test('new document creation writes before opening and reports storage failure', async () => {
   const source = section(app, "async function createDocument(content='',title='Untitled document',opts={}){", '\nasync function openDoc');
   function make({ fail = false } = {}) {

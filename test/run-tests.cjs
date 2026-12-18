@@ -149,8 +149,10 @@ test('sidebar document dragging uses pointer capture across input types and pres
     body: { appendChild: element => previews.push(element) }
   };
   const $ = selector => selector === '#docList' ? docList : null;
-  const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers','window','toast',`${source}\nreturn handlers;`);
-  setup($, docs, async () => { persisted.splice(0,persisted.length,...docs.map(d=>({...d}))); return true; }, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (...args) => undo.push(args[2]), expanded, document, handlers, { innerWidth: 1024, innerHeight: 768 }, message => messages.push(message));
+  let renderCount=0;const actionMessages=[],renderCountAtWrite=[];
+  const persist=async()=>{persisted.splice(0,persisted.length,...docs.map(d=>({...d})));return true};
+  const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers','window','toast','renderSidebar',`${source}\nreturn handlers;`);
+  setup($, docs, async ids=>{assert.deepEqual(ids,['doc-1']);renderCountAtWrite.push(renderCount);return persist()}, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (message,_label,undoMove) => { actionMessages.push(message);undo.push(undoMove); }, expanded, document, handlers, { innerWidth: 1024, innerHeight: 768 }, message => messages.push(message), () => { renderCount++; });
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
   const sourceGroup = { dataset: { dropTarget: 'source' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? sourceGroup : null };
   const row = { dataset: { draggableDoc: 'doc-1' }, innerHTML: '<span>Note</span>', classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; }, getBoundingClientRect: () => ({ left: 0, top: 80, width: 200, height: 34 }) };
@@ -174,6 +176,8 @@ test('sidebar document dragging uses pointer capture across input types and pres
   assert.equal(previews[0].removed, true, 'the floating preview should be removed after drop');
   assert.equal(docs[0].collectionId, 'destination');
   assert.ok(expanded.has('destination'));
+  assert.ok(renderCountAtWrite[0]>0, 'the sidebar should render the optimistic move before IndexedDB persistence');
+  assert.match(actionMessages[0], /Moved "Note" to this collection/);
   await undo[0]();
   assert.equal(docs[0].collectionId, 'source', 'undo must update the reloaded document object');
 

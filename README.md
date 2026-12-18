@@ -12,7 +12,7 @@ npm start
 
 Then open [http://127.0.0.1:4173](http://127.0.0.1:4173). No account, install step, or external API is required. The server listens on all interfaces for container previews; to keep it loopback-only, run `HOST=127.0.0.1 npm start`.
 
-The development server only serves the app entry points and files under `assets/`; it does not expose repository helper scripts or backups. Documents remain in the browser's IndexedDB, not on the server.
+The development server only serves the app entry points and files under `assets/`; repository metadata and tests are not exposed. Documents remain in the browser's IndexedDB, not on the server.
 
 ## Deploy to Vercel
 

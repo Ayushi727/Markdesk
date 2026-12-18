@@ -2,17 +2,18 @@
 (()=>{'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const DB='markdesk', VERSION=3, STORE='documents', CSTORE='collections'; /* Database name for MarkDesk */
-let db,currentId=null,docs=[],collections=[],timer,undoStack=[],redoStack=[],savedState='',selected=new Set(),activeView='workspace',mergeOrder=[],mergeSelection=new Set(),importMode='combine',sharedView=false,sharedDoc=null,navigationStack=[],restoringNavigation=false,activeURLImportController=null;
+let db,currentId=null,docs=[],collections=[],timer,transactionQueue=Promise.resolve(),editRevision=0,creatingDocument=false,clearingData=false,undoStack=[],redoStack=[],savedState='',selected=new Set(),activeView='workspace',mergeOrder=[],mergeSelection=new Set(),importMode='combine',sharedView=false,sharedDoc=null,navigationStack=[],restoringNavigation=false,activeURLImportController=null;
 const welcome=$('#welcome'),editorView=$('#editorView'),libraryView=$('#libraryView'),settingsView=$('#settingsView'),editor=$('#editor'),toastEl=$('#toast');
 function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}
-function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB,VERSION);req.onupgradeneeded=(e)=>{const d=req.result;if(!d.objectStoreNames.contains(STORE)){const s=d.createObjectStore(STORE,{keyPath:'id'});s.createIndex('updated','updated')}if(!d.objectStoreNames.contains(CSTORE))d.createObjectStore(CSTORE,{keyPath:'id'})};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=(e)=>{reject(e.target.error)}})}
-function request(store,mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode),s=tx.objectStore(store);let result;try{result=fn(s)}catch(e){reject(e);return}tx.oncomplete=()=>resolve(result?.result);tx.onerror=()=>reject(tx.error)})}
-async function loadAll(){docs=await request(STORE,'readonly',s=>s.getAll())||[];collections=await request(CSTORE,'readonly',s=>s.getAll())||[];docs.sort((a,b)=>b.updated-a.updated);renderSidebar();if(currentId&&!docs.some(d=>d.id===currentId))currentId=null;renderRecent()}
+function openDB(){return new Promise((resolve,reject)=>{if(!('indexedDB'in window)){reject(new Error('This browser does not support local IndexedDB storage.'));return}const req=indexedDB.open(DB,VERSION);let settled=false;const fail=error=>{if(settled)return;settled=true;reject(error||new Error('Could not open local storage.'))};req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE)){const s=d.createObjectStore(STORE,{keyPath:'id'});s.createIndex('updated','updated')}if(!d.objectStoreNames.contains(CSTORE))d.createObjectStore(CSTORE,{keyPath:'id'})};req.onblocked=()=>fail(new Error('Another MarkDesk tab is blocking the local database upgrade. Close other MarkDesk tabs and reload.'));req.onerror=()=>fail(req.error);req.onsuccess=()=>{const opened=req.result;if(settled){opened.close();return}settled=true;db=opened;db.onversionchange=()=>{db.close();db=null;toast('MarkDesk storage changed in another tab. Reload this page to continue.')};resolve(db)}})}
+function request(stores,mode,fn){const operation=transactionQueue.catch(()=>{}).then(()=>new Promise((resolve,reject)=>{let tx,result,settled=false;const fail=error=>{if(settled)return;settled=true;const cause=error||new Error('The local storage transaction failed.');reject(cause);console.error('MarkDesk IndexedDB transaction failed',cause);toast(storageErrorMessage(cause,mode==='readonly'?'read the library':'update the library'))};try{if(!db)throw new Error('Local storage is not available. Reload the page and try again.');const names=Array.isArray(stores)?stores:[stores];tx=db.transaction(names,mode);tx.oncomplete=()=>{if(settled)return;settled=true;const valueOf=x=>x&&typeof x==='object'&&'result'in x?x.result:x;resolve(Array.isArray(result)?result.map(valueOf):valueOf(result))};tx.onerror=()=>fail(tx.error);tx.onabort=()=>fail(tx.error||new Error('The local storage transaction was aborted.'));const handles=Array.isArray(stores)?Object.fromEntries(names.map(name=>[name,tx.objectStore(name)])):tx.objectStore(stores);try{result=fn(handles)}catch(error){try{tx.abort()}catch{}fail(error)}}catch(error){fail(error)}}));transactionQueue=operation.catch(()=>{});return operation}
+async function loadAll(){const loaded=await request([STORE,CSTORE],'readonly',stores=>[stores[STORE].getAll(),stores[CSTORE].getAll()]);docs=loaded[0]||[];collections=loaded[1]||[];docs.sort((a,b)=>b.updated-a.updated);renderSidebar();if(currentId&&!docs.some(d=>d.id===currentId))currentId=null;renderRecent()}
 function toast(s){toastEl.classList.remove('has-action');toastEl.textContent=s;toastEl.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>toastEl.classList.remove('show'),2400)}
 function toastAction(msg,label,fn){clearTimeout(toast._t);const text=document.createElement('span');text.textContent=msg;text.style.minWidth='0';text.style.overflowWrap='anywhere';const b=document.createElement('button');b.type='button';b.className='toast-undo';b.textContent=label;b.onclick=()=>{toastEl.classList.remove('show','has-action');fn()};toastEl.replaceChildren(text,b);toastEl.classList.add('show','has-action');toast._t=setTimeout(()=>toastEl.classList.remove('show','has-action'),6500)}
 function colHue(c){let h=7;const s=(c&&c.id)||'';for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%360;return h}
 function relTime(ts){const s=(Date.now()-ts)/1e3;if(s<60)return'just now';const m=s/60;if(m<60)return Math.floor(m)+' min ago';const hr=m/60;if(hr<24)return Math.floor(hr)+' hr ago';const d=hr/24;if(d<7)return Math.floor(d)+' day ago';return new Date(ts).toLocaleDateString()}
-function putDocs(ids){return request(STORE,'readwrite',s=>ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)s.put(d)}))}
+function documentSnapshot(d){const snapshot={...d};if(currentId===d.id&&!sharedView){snapshot.content=editor.value;snapshot.title=$('#docTitle').value.trim()||snapshot.title||'Untitled document'}snapshot.updated=Date.now();return snapshot}
+function putDocs(ids){const current=ids.includes(currentId)&&!sharedView?docs.find(x=>x.id===currentId):null,revision=editRevision;if(current){clearTimeout(timer);timer=null;Object.assign(current,documentSnapshot(current))}return request(STORE,'readwrite',s=>ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)s.put(documentSnapshot(d))})).then(result=>{if(current&&currentId===current.id&&revision===editRevision&&current.content===editor.value){$('#dirtyDot').classList.remove('on');$('#saveState').innerHTML='<i></i>'}return result}).catch(error=>{toast(storageErrorMessage(error,'save'));if(currentId&&ids.includes(currentId))$('#saveState').textContent='Save failed';return false})}
 function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function slug(s){return s.toLowerCase().trim().replace(/[^\p{L}\p{N} -]/gu,'').replace(/\s+/g,'-')||'section'}
 function safeURL(u){return /^(https?:|mailto:|tel:|\/|#)/i.test(u)||! /^[a-z][a-z0-9+.-]*:/i.test(u)}
@@ -56,19 +57,34 @@ async function xlsxToMarkdown(file){
   const output=[];for(const sheet of sheets){const table=await convertSheet(sheet);if(table.trim())output.push(sheets.length>1?'## '+attr(sheet,'name')+'\n\n'+table:table)}if(!output.length)throw Error('No spreadsheet rows were found.');return output.join('\n\n');
 }
 function newDoc(title='Untitled document',content=''){return {id:uid(),title,content,collectionId:null,created:Date.now(),updated:Date.now(),source:null}}
-async function persist(d){try{d.updated=Date.now();await request(STORE,'readwrite',s=>s.put(d));$('#saveState').innerHTML='<i></i>';$('#dirtyDot').classList.remove('on');await loadAll()}catch(e){toast('Could not save locally: '+e.message);$('#saveState').textContent='Save failed'}}
-async function createDocument(content='',title='Untitled document',opts={}){const d=newDoc(title,content);if(opts.collectionId)d.collectionId=opts.collectionId;await request(STORE,'readwrite',s=>s.put(d));await loadAll();openDoc(d.id);return d.id}
-function openDoc(id){const d=docs.find(x=>x.id===id);if(!d)return;if(!restoringNavigation&&(currentId!==id||activeView!=='workspace'))rememberNavigation();currentId=id;exitSharedView();setPaneMode(window.matchMedia('(max-width: 950px)').matches?'editor':'split');showView('workspace',true,true);$('#docTitle').value=d.title;editor.value=d.content;$('#crumbTitle').textContent=d.title;$('#dirtyDot').classList.remove('on');$('#saveState').innerHTML='<i></i>';savedState=d.content;undoStack=[];redoStack=[];renderPreview();updateStats();updateHistoryControls();renderSidebar()}
+function storageErrorMessage(error,action='save'){if(error?.name==='QuotaExceededError')return `Could not ${action}: browser storage is full. Export a backup, remove unused documents, and try again.`;if(error?.name==='SecurityError')return `Could not ${action}: browser storage is blocked by privacy settings. Allow site storage and reload.`;if(error?.name==='InvalidStateError')return `Could not ${action}: local storage closed unexpectedly. Reload the page and try again.`;return `Could not ${action} locally: ${error?.message||'unknown storage error'}`}
+async function persist(d){if(!d?.id)return false;const isCurrent=currentId===d.id&&!sharedView;if(isCurrent){clearTimeout(timer);timer=null;d.content=editor.value;d.title=$('#docTitle').value.trim()||d.title||'Untitled document'}const revision=isCurrent?editRevision:null,snapshot={...d,updated:Date.now()};d.updated=snapshot.updated;try{await request(STORE,'readwrite',s=>s.put(snapshot));if(isCurrent&&currentId===d.id&&revision===editRevision&&editor.value===snapshot.content&&($('#docTitle').value.trim()||'Untitled document')===snapshot.title){$('#dirtyDot').classList.remove('on');$('#saveState').innerHTML='<i></i>';$('#crumbTitle').textContent=snapshot.title}try{await loadAll()}catch(error){console.error('Saved document, but library refresh failed',error);toast('Saved locally, but the library could not refresh. Reload to verify the latest list.')}return true}catch(error){console.error('MarkDesk local save failed',error);if(isCurrent){$('#dirtyDot').classList.add('on');$('#saveState').textContent='Save failed'}toast(storageErrorMessage(error,'save'));return false}}
+async function flushPendingSave(id=currentId){if(clearingData)return false;clearTimeout(timer);timer=null;if(!id||sharedView||id!==currentId)return true;const d=docs.find(x=>x.id===id);if(!d)return true;const title=$('#docTitle').value.trim()||d.title||'Untitled document';if(!$('#dirtyDot').classList.contains('on')&&d.content===editor.value&&d.title===title)return true;d.content=editor.value;d.title=title;return persist(d)}
+async function createDocument(content='',title='Untitled document',opts={}){
+  if(creatingDocument){toast('A document is already being created. Please wait a moment and try again.');return null}
+  creatingDocument=true;
+  try{
+    if(currentId&&!await flushPendingSave()){toast('The current document was not saved, so the new document was not created. Resolve the storage issue and try again.');return null}
+    const d=newDoc(String(title||'Untitled document'),String(content??''));
+    if(opts.collectionId&&collections.some(c=>c.id===opts.collectionId))d.collectionId=opts.collectionId;
+    try{await request(STORE,'readwrite',s=>s.add(d))}catch(error){console.error('MarkDesk document creation failed',error);toast(storageErrorMessage(error,'create the document'));return null}
+    try{await loadAll()}catch(error){console.error('Created document but could not refresh the library',error);docs=[d,...docs.filter(x=>x.id!==d.id)];docs.sort((a,b)=>b.updated-a.updated);renderSidebar();renderRecent();toast('Document was created, but the library refresh failed. Reload to verify it.')}
+    if(!docs.some(x=>x.id===d.id)){docs.unshift(d);renderSidebar();renderRecent()}
+    await openDoc(d.id);
+    return d.id;
+  }finally{creatingDocument=false}
+}
+async function openDoc(id){if(id===currentId&&activeView==='workspace')return true;if(currentId&&!sharedView&&!await flushPendingSave()){toast('Could not switch documents because the current changes are not saved.');return false}const d=docs.find(x=>x.id===id);if(!d)return false;if(!restoringNavigation&&(currentId!==id||activeView!=='workspace'))rememberNavigation();editRevision++;currentId=id;exitSharedView();setPaneMode(window.matchMedia('(max-width: 950px)').matches?'editor':'split');showView('workspace',true,true);$('#docTitle').value=d.title;editor.value=d.content;$('#crumbTitle').textContent=d.title;$('#dirtyDot').classList.remove('on');$('#saveState').innerHTML='<i></i>';savedState=d.content;undoStack=[];redoStack=[];renderPreview();updateStats();updateHistoryControls();renderSidebar();return true}
 function setPaneMode(mode){const panes=$('#panes');panes.classList.remove('mode-split','mode-editor','mode-preview');panes.classList.add('mode-'+mode);$$('.pane-switch [data-pane]').forEach(b=>{const active=b.dataset.pane===mode;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-selected',String(active));if(b.dataset.pane==='editor')b.disabled=sharedView})}
 function exitSharedView(){if(!sharedView)return;sharedView=false;sharedDoc=null;editor.readOnly=false;$('#docTitle').readOnly=false;$('#shareBanner').classList.add('hidden');setPaneMode('split');history.replaceState(null,'',location.pathname+location.search)}
 function rememberNavigation(){navigationStack.push({view:activeView,docId:currentId});try{history.pushState({markdeskRoute:true},'',location.href)}catch{}syncJourneyBack()}
 function syncJourneyBack(){$('#journeyBack').classList.toggle('hidden',navigationStack.length===0)}
-function restoreNavigation(){const previous=navigationStack.pop();if(!previous){syncJourneyBack();return}restoringNavigation=true;const priorDoc=previous.docId&&docs.some(d=>d.id===previous.docId);if(previous.view==='workspace'&&priorDoc)openDoc(previous.docId);else{if(!sharedView){currentId=priorDoc?previous.docId:null;if(previous.view==='workspace')currentId=null}showView(previous.view,true,true)}restoringNavigation=false;syncJourneyBack()}
+async function restoreNavigation(){const previous=navigationStack[navigationStack.length-1];if(!previous){syncJourneyBack();return}if(currentId&&!sharedView&&!await flushPendingSave())return;navigationStack.pop();restoringNavigation=true;const priorDoc=previous.docId&&docs.some(d=>d.id===previous.docId);if(previous.view==='workspace'&&priorDoc)await openDoc(previous.docId);else{if(!sharedView){currentId=priorDoc?previous.docId:null;if(previous.view==='workspace')currentId=null}showView(previous.view,true,true)}restoringNavigation=false;syncJourneyBack()}
 function showView(view,preserveDocument=false,skipHistory=false){if(!skipHistory&&!restoringNavigation&&view!==activeView)rememberNavigation();activeView=view;const inEditor=!!currentId||sharedView;if(view==='workspace'&&!preserveDocument){if(!inEditor){currentId=null;$('#crumbTitle').textContent='Capture'}}welcome.classList.toggle('hidden',view!=='workspace'||inEditor);editorView.classList.toggle('hidden',view!=='workspace'||!inEditor);libraryView.classList.toggle('hidden',view!=='documents'&&view!=='collections');settingsView.classList.toggle('hidden',view!=='settings');if(view==='documents'||view==='collections')renderLibrary(view);$$('.nav-item[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===view));syncJourneyBack()}
 function smartDefaultCollectionName(source='New collection'){const clean=(source||'').replace(/^\d+(?:\.\d+)*[.\s:–—]*/,'').replace(/^(?:chapter|section|part)\s*/i,'').replace(/[-—–_:]+$/,'').trim();return clean?clean.slice(0,48)||'New collection':'New collection'}
 function suggestedCollectionName(){if(currentId){const d=docs.find(x=>x.id===currentId);if(d)return smartDefaultCollectionName(d.title)}return ''}
 function renderSidebar(){const list=$('#docList');const entry=d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="doc-entry ${d.id===currentId?'current':''}" data-id="${d.id}" draggable="true" data-draggable-doc="${d.id}" style="--dh:${c?colHue(c):0}"><i class="doc-dot${c?'':' no-col'}"></i><span class="doc-name">${esc(d.title)}</span>${c?'':'<button class="doc-file" data-doc-file="'+d.id+'" title="File under a collection" aria-label="File under a collection"><svg class="ico"><use href="#i-folder"/></svg></button>'}<button class="doc-more" data-doc-menu="${d.id}" aria-label="Options for ${esc(d.title)}" title="Document options"><svg class="ico"><use href="#i-dots"/></svg></button></div>`};let html='';for(const c of collections){const group=docs.filter(d=>d.collectionId===c.id);html+=`<div class="doc-group drop-target" data-drop-target="${c.id}" style="--dh:${colHue(c)}"><div class="doc-group-label"><i></i><span class="col-name" data-col-rename-target="${c.id}">${esc(c.name)}</span><div class="doc-group-actions"><button class="add-doc" data-col-add="${c.id}" title="Add document to collection" aria-label="Add document"><svg class="ico"><use href="#i-plus"/></svg></button><button data-col-rename="${c.id}" title="Rename collection" aria-label="Rename collection"><svg class="ico"><use href="#i-pen"/></svg></button><button class="danger" data-col-del="${c.id}" title="Delete collection" aria-label="Delete collection"><svg class="ico"><use href="#i-trash"/></svg></button></div><small>${group.length}</small></div>`+(group.length?group.map(entry).join(''):'<div class="doc-empty">Empty collection</div>')+`</div>`}const loose=docs.filter(d=>!d.collectionId);if(loose.length)html+=loose.map(entry).join('');list.innerHTML=html||'<div class="empty-state">Your documents will live here.</div>';$('#docCount').textContent=docs.length}
-function showDocMenu(id,trigger){const d=docs.find(x=>x.id===id);if(!d)return;const anchor=trigger||document.querySelector('.doc-more[data-doc-menu="'+id+'"]')||$('#docMenu');openPopover(anchor,`<div class="pop-title">DOCUMENT OPTIONS</div><div class="pop-rename"><input id="renameDocInput" aria-label="Document title" value="${esc(d.title)}"><button class="button subtle" id="saveDocName">Rename</button></div><div class="pop-divider"></div><button class="pop-item" id="moveDocCollection"><svg class="ico"><use href="#i-folder"/></svg>Move to…</button><button class="pop-item" id="duplicateDoc"><svg class="ico"><use href="#i-copy"/></svg>Duplicate</button><div class="pop-divider"></div><button class="pop-item danger" id="deleteDoc"><svg class="ico"><use href="#i-trash"/></svg>Delete</button><div class="pop-confirm hidden" id="docDeleteConfirm"><span>Delete this document?</span><button class="button subtle" id="cancelDocDelete">Keep</button><button class="button danger" id="confirmDocDelete">Delete</button></div>`);$('#genericPopover').onclick=async e=>{if(e.target.id==='saveDocName'){d.title=$('#renameDocInput').value.trim()||'Untitled document';await persist(d);closePopover();if(currentId===id){$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title}}else if(e.target.id==='duplicateDoc'){closePopover();await createDocument(d.content,d.title+' copy')}else if(e.target.id==='moveDocCollection')chooseCollection(id,anchor);else if(e.target.id==='deleteDoc'){$('#docDeleteConfirm').classList.remove('hidden');$('#deleteDoc').classList.add('hidden')}else if(e.target.id==='cancelDocDelete'){$('#docDeleteConfirm').classList.add('hidden');$('#deleteDoc').classList.remove('hidden')}else if(e.target.id==='confirmDocDelete'){closePopover();await deleteDocuments([id])}}}
+function showDocMenu(id,trigger){const d=docs.find(x=>x.id===id);if(!d)return;const anchor=trigger||document.querySelector('.doc-more[data-doc-menu="'+id+'"]')||$('#docMenu');openPopover(anchor,`<div class="pop-title">DOCUMENT OPTIONS</div><div class="pop-rename"><input id="renameDocInput" aria-label="Document title" value="${esc(d.title)}"><button class="button subtle" id="saveDocName">Rename</button></div><div class="pop-divider"></div><button class="pop-item" id="moveDocCollection"><svg class="ico"><use href="#i-folder"/></svg>Move to…</button><button class="pop-item" id="duplicateDoc"><svg class="ico"><use href="#i-copy"/></svg>Duplicate</button><div class="pop-divider"></div><button class="pop-item danger" id="deleteDoc"><svg class="ico"><use href="#i-trash"/></svg>Delete</button><div class="pop-confirm hidden" id="docDeleteConfirm"><span>Delete this document?</span><button class="button subtle" id="cancelDocDelete">Keep</button><button class="button danger" id="confirmDocDelete">Delete</button></div>`);$('#genericPopover').onclick=async e=>{if(e.target.id==='saveDocName'){d.title=$('#renameDocInput').value.trim()||'Untitled document';await persist(d);closePopover();if(currentId===id){$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title}}else if(e.target.id==='duplicateDoc'){closePopover();await createDocument(d.id===currentId&&!sharedView?editor.value:d.content,(d.id===currentId&&!sharedView?($('#docTitle').value.trim()||d.title):d.title)+' copy',{collectionId:d.collectionId||undefined})}else if(e.target.id==='moveDocCollection')chooseCollection(id,anchor);else if(e.target.id==='deleteDoc'){$('#docDeleteConfirm').classList.remove('hidden');$('#deleteDoc').classList.add('hidden')}else if(e.target.id==='cancelDocDelete'){$('#docDeleteConfirm').classList.add('hidden');$('#deleteDoc').classList.remove('hidden')}else if(e.target.id==='confirmDocDelete'){closePopover();await deleteDocuments([id])}}}
 function chooseCollection(id,trigger){
   const d=docs.find(x=>x.id===id);if(!d)return;
   const anchor=trigger||document.querySelector(`.doc-more[data-doc-menu="${id}"]`)||$('#docMenu');
@@ -81,9 +97,9 @@ function chooseCollection(id,trigger){
     if(b){
       const nc=b.dataset.setCol||null;
       const prev=d.collectionId;
-      d.collectionId=nc;await persist(d);closePopover();
+      d.collectionId=nc;if(!await persist(d)){d.collectionId=prev;return}closePopover();
       const target=collections.find(c=>c.id===nc);
-      toastAction(nc?`Filed under ${target.name}`:'Removed from collection','Undo',async()=>{d.collectionId=prev;await persist(d)});
+      toastAction(nc?`Filed under ${target.name}`:'Removed from collection','Undo',async()=>{d.collectionId=prev;if(!await persist(d))d.collectionId=nc});
       if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);
       return
     }
@@ -116,7 +132,7 @@ function updateStats(){const s=editor.value,words=s.trim()?s.trim().split(/\s+/)
 function updateHistoryControls(){$('#undoBtn').disabled=sharedView||undoStack.length===0;$('#redoBtn').disabled=sharedView||redoStack.length===0}
 function undoEditor(){if(!undoStack.length||sharedView)return;redoStack.push(editor.value);editor.value=undoStack.pop();renderPreview();markEdit();editor.focus()}
 function redoEditor(){if(!redoStack.length||sharedView)return;undoStack.push(editor.value);editor.value=redoStack.pop();renderPreview();markEdit();editor.focus()}
-function markEdit(){updateHistoryControls();if(currentId==null||sharedView)return;const id=currentId,content=editor.value,title=$('#docTitle').value.trim()||'Untitled document';savedState=content;$('#dirtyDot').classList.add('on');$('#saveState').innerHTML='<i style="background:var(--warn)"></i>';clearTimeout(timer);timer=setTimeout(async()=>{const d=docs.find(x=>x.id===id);if(!d)return;d.content=content;d.title=title;await persist(d);if(currentId===id){$('#crumbTitle').textContent=title;renderPreview()}},220)}
+function markEdit(){updateHistoryControls();if(currentId==null||sharedView)return;const id=currentId;editRevision++;savedState=editor.value;$('#dirtyDot').classList.add('on');$('#saveState').innerHTML='<i style="background:var(--warn)"></i>';clearTimeout(timer);timer=setTimeout(()=>{if(currentId===id)flushPendingSave(id)},260)}
 function renderLibrary(view){
   const isCol=view==='collections';
   $('#libraryEyebrow').textContent=isCol?'ORGANIZE YOUR WORK':'YOUR LIBRARY';
@@ -190,6 +206,7 @@ function mergeStep2(){
   $('#backMerge').onclick=mergeStep1;$('#previewMerge').onclick=doMerge;
 }
 async function doMerge(){
+  if(currentId&&!sharedView&&!await flushPendingSave())return;
   const picked=mergeOrder.filter(id=>mergeSelection.has(id));
   if(picked.length<2){toast('Select at least two documents to preview a merge');return}
   const blocks=picked.map(id=>{const d=docs.find(x=>x.id===id);return d.content});
@@ -204,7 +221,8 @@ function mergeStep3(out){
   $('#createMerged').onclick=async()=>{
     const discard=mergeOutcome==='discard',output=lastMergeOutput;
     closeSheet();
-    await createDocument(output,'Combined document');
+    const created=await createDocument(output,'Combined document');
+    if(!created)return;
     if(!discard){toast('Combined document created — originals kept');return}
     await deleteDocuments(picked);toast(`Combined document created — ${picked.length} original${picked.length===1?'':'s'} discarded`);
   };
@@ -267,7 +285,8 @@ async function readFiles(files,mode=importMode){
     }
   }else{
     const content=imports.length===1?imports[0].content:imports.map(x=>`## ${x.title}\n\n${x.content.trim()}`).join('\n\n---\n\n');
-    await createDocument(content,imports.length===1?imports[0].title:'Combined import');
+    const created=await createDocument(content,imports.length===1?imports[0].title:'Combined import');
+    if(!created){importMode='combine';return}
     toast(`Imported ${imports.length} file${imports.length===1?'':'s'} into one document`);
   }
   importMode='combine';
@@ -275,7 +294,24 @@ async function readFiles(files,mode=importMode){
 function capture(text,html=''){const value=normalize(detectAndConvert(text,html));if(!value.trim()){toast('Paste or drop some content first');return}createDocument(value,'Untitled document')}
 function insertTextAtSelection(field,text){const start=field.selectionStart??field.value.length,end=field.selectionEnd??start;field.setRangeText(text,start,end,'end');field.dispatchEvent(new Event('input',{bubbles:true}))}
 function showDeleteConfirmation(ids,all){const unique=[...new Set(ids)].filter(id=>docs.some(d=>d.id===id)),box=$('#bulkDeleteConfirm');if(!unique.length){toast(all?'There are no documents to clear':'Select documents to delete');return}box.innerHTML=`<span>${all?'Delete all '+unique.length+' documents?':'Delete '+unique.length+' selected document'+(unique.length===1?'':'s')+'?'}</span><button class="button subtle" id="cancelBulkDelete">Keep documents</button><button class="button danger" id="confirmBulkDelete">Delete ${all?'all':'selected'}</button>`;box.classList.remove('hidden');$('#cancelBulkDelete').onclick=()=>box.classList.add('hidden');$('#confirmBulkDelete').onclick=()=>deleteDocuments(unique)}
-async function deleteDocuments(ids){const unique=[...new Set(ids)],previousCurrent=currentId;if(previousCurrent&&unique.includes(previousCurrent)){const live=docs.find(d=>d.id===previousCurrent);if(live){live.content=editor.value;live.title=$('#docTitle').value.trim()||live.title}clearTimeout(timer)}const removed=docs.filter(d=>unique.includes(d.id)).map(d=>({...d}));if(!removed.length)return;await request(STORE,'readwrite',s=>unique.forEach(id=>s.delete(id)));unique.forEach(id=>selected.delete(id));$('#bulkDeleteConfirm').classList.add('hidden');if(unique.includes(currentId))currentId=null;await loadAll();if(activeView==='workspace'&&!currentId)showView('workspace');else if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);toastAction(`Deleted ${removed.length} document${removed.length===1?'':'s'}`,'Undo',async()=>{await request(STORE,'readwrite',s=>removed.forEach(d=>s.put(d)));await loadAll();if(previousCurrent&&removed.some(d=>d.id===previousCurrent))openDoc(previousCurrent);else if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);toast(`${removed.length} document${removed.length===1?'':'s'} restored`)})}
+async function deleteDocuments(ids){
+  const unique=[...new Set(ids)],previousCurrent=currentId;
+  if(previousCurrent&&unique.includes(previousCurrent)){
+    const live=docs.find(d=>d.id===previousCurrent);
+    if(live){live.content=editor.value;live.title=$('#docTitle').value.trim()||live.title;live.updated=Date.now()}
+    clearTimeout(timer);timer=null;
+  }
+  const removed=docs.filter(d=>unique.includes(d.id)).map(d=>({...d}));
+  if(!removed.length)return;
+  try{await request(STORE,'readwrite',s=>unique.forEach(id=>s.delete(id)))}catch(error){toast(storageErrorMessage(error,'delete the selected documents'));return}
+  unique.forEach(id=>selected.delete(id));$('#bulkDeleteConfirm').classList.add('hidden');
+  if(unique.includes(currentId))currentId=null;
+  try{await loadAll()}catch(error){toast('Documents were deleted, but the library could not refresh. Reload to verify.');console.error(error)}
+  if(activeView==='workspace'&&!currentId)showView('workspace');else if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);
+  toastAction(`Deleted ${removed.length} document${removed.length===1?'':'s'}`,'Undo',async()=>{
+    try{await request(STORE,'readwrite',s=>removed.forEach(d=>s.put(d)));await loadAll();if(previousCurrent&&removed.some(d=>d.id===previousCurrent))await openDoc(previousCurrent);else if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);toast(`${removed.length} document${removed.length===1?'':'s'} restored`)}catch(error){toast(storageErrorMessage(error,'restore the deleted documents'))}
+  })
+}
 function collectionDialog(id=null,trigger){
   const collection=id?collections.find(c => c.id===id):null;
   const anchor=trigger||$('#newCollectionSidebar')||$('#newCollection');
@@ -296,15 +332,26 @@ function collectionDialog(id=null,trigger){
   $('#cancelCollection').onclick=closePopover;
   $('#saveCollection').onclick=async()=>{
     const name=input.value.trim()||'New collection';
-    if(!input.value.trim() && !collection){
-      toast('Please enter a collection name');
-      return;
-    }
-    let changed=collection,filedDoc=null;
-    if(collection){collection.name=name;await request(CSTORE,'readwrite',s=>s.put(collection))}
-    else{changed={id:uid(),name};await request(CSTORE,'readwrite',s=>s.put(changed));if(activeView==='workspace'&&currentId){const d=docs.find(x=>x.id===currentId);if(d&&!d.collectionId){filedDoc=d;d.collectionId=changed.id;await persist(d)}}}
+    if(!input.value.trim() && !collection){toast('Please enter a collection name');return}
+    if(currentId&&!sharedView&&!await flushPendingSave())return;
+    let changed=collection,filedDoc=null,previousDoc=null;
+    try{
+      if(collection){changed={...collection,name};await request(CSTORE,'readwrite',s=>s.put(changed))}
+      else{
+        changed={id:uid(),name};
+        const current=activeView==='workspace'&&currentId?docs.find(x=>x.id===currentId):null;
+        if(current&&!current.collectionId){previousDoc=documentSnapshot(current);filedDoc={...previousDoc,collectionId:changed.id,updated:Date.now()}}
+        await request(filedDoc?[STORE,CSTORE]:CSTORE,'readwrite',stores=>{if(filedDoc)stores[STORE].put(filedDoc);(filedDoc?stores[CSTORE]:stores).add(changed)})
+      }
+    }catch(error){toast(storageErrorMessage(error,collection?'rename the collection':'create the collection'));return}
     closePopover();await loadAll();if(activeView==='documents'||activeView==='collections')renderLibrary('collections');
-    toastAction(collection?`Renamed collection to ${name}`:`Created collection ${name}`,'Undo',async()=>{if(collection){collection.name=oldName;await request(CSTORE,'readwrite',s=>s.put(collection))}else{await request(CSTORE,'readwrite',s=>s.delete(changed.id));if(filedDoc){filedDoc.collectionId=null;await request(STORE,'readwrite',s=>s.put(filedDoc))}}await loadAll();if(activeView==='documents'||activeView==='collections')renderLibrary('collections')});
+    toastAction(collection?`Renamed collection to ${name}`:`Created collection ${name}`,'Undo',async()=>{
+      try{
+        if(collection){await request(CSTORE,'readwrite',s=>s.put({...collection,name:oldName}))}
+        else{let restore=null;if(filedDoc){if(currentId&&currentId===filedDoc.id&&!sharedView&&!await flushPendingSave())return;const latest=docs.find(d=>d.id===filedDoc.id)||previousDoc;restore={...documentSnapshot(latest),collectionId:previousDoc.collectionId}}await request(restore?[STORE,CSTORE]:CSTORE,'readwrite',stores=>{if(restore)stores[STORE].put(restore);(restore?stores[CSTORE]:stores).delete(changed.id)})}
+        await loadAll();if(activeView==='documents'||activeView==='collections')renderLibrary('collections')
+      }catch(error){toast(storageErrorMessage(error,'undo the collection change'))}
+    });
   };
   input.onkeydown=e=>{if(e.key==='Enter')$('#saveCollection').click()};
 }
@@ -316,9 +363,11 @@ function startCollectionRename(colId,trigger){
   const orig=c.name;
   nameSpan.innerHTML=`<div class="col-rename-wrap"><input class="col-rename-input" id="colRenameInput" value="${esc(orig)}" maxlength="60"></div>`;
   const input=$('#colRenameInput');input.focus();input.select();
+  let committed=false;
   const commit=async()=>{
+    if(committed)return;committed=true;
     const val=input.value.trim()||orig;
-    c.name=val;await request(CSTORE,'readwrite',s=>s.put(c));await loadAll();toastAction(`Renamed collection to ${val}`,'Undo',async()=>{c.name=orig;await request(CSTORE,'readwrite',s=>s.put(c));await loadAll()})
+    try{await request(CSTORE,'readwrite',s=>s.put({...c,name:val}));c.name=val;await loadAll();toastAction(`Renamed collection to ${val}`,'Undo',async()=>{try{await request(CSTORE,'readwrite',s=>s.put({...c,name:orig}));c.name=orig;await loadAll()}catch(error){toast(storageErrorMessage(error,'undo the collection rename'))}})}catch(error){c.name=orig;renderSidebar();toast(storageErrorMessage(error,'rename the collection'))}
   };
   input.onblur=commit;
   input.onkeydown=e=>{if(e.key==='Enter'){input.onblur=null;commit()}else if(e.key==='Escape'){input.onblur=null;renderSidebar()}};
@@ -331,7 +380,9 @@ function addDocumentsToCollection(colId,trigger){
   $('#genericPopover').onclick=async e=>{
     if(e.target.id==='colNewBlankDoc'){
       closePopover();
-      const d=await createDocument('', 'Untitled document', {collectionId:colId});
+      const id=await createDocument('', 'Untitled document', {collectionId:colId});
+      if(!id)return;
+      const d=docs.find(x=>x.id===id);if(!d)return;
       toastAction(`Created document in ${c.name}`,'Undo',async()=>{d.collectionId=null;await persist(d)});
       return;
     }
@@ -352,31 +403,33 @@ function collectionDeleteConfirm(colId,trigger){
   openPopover(trigger,`<div class="pop-title">DELETE COLLECTION</div><div style="padding:8px 10px"><p style="font-size:12px;margin:0 0 10px;color:var(--ink-2)">Delete <b>${esc(c.name)}</b>? ${groupDocs.length?groupDocs.length+' document'+(groupDocs.length===1?'':'s')+' will become unfiled.':'Collection is empty.'}</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="button subtle" id="cancelColDel">Keep</button><button class="button danger" id="confirmColDel">Delete collection</button></div></div>`,{force:true});
   $('#cancelColDel').onclick=closePopover;
   $('#confirmColDel').onclick=async()=>{
-    for(const d of groupDocs){d.collectionId=null;await request(STORE,'readwrite',s=>s.put(d))}
-    await request(CSTORE,'readwrite',s=>s.delete(colId));
+    if(currentId&&groupDocs.some(d=>d.id===currentId)&&!await flushPendingSave())return;
+    const affected=docs.filter(d=>d.collectionId===colId).map(documentSnapshot);
+    try{await request([STORE,CSTORE],'readwrite',stores=>{affected.forEach(d=>stores[STORE].put({...d,collectionId:null,updated:Date.now()}));stores[CSTORE].delete(colId)})}catch(error){toast(storageErrorMessage(error,'delete the collection'));return}
     closePopover();await loadAll();
-    toastAction(`Deleted collection ${c.name}`,'Undo',async()=>{await request(CSTORE,'readwrite',s=>s.put(c));for(const d of groupDocs){d.collectionId=colId;await request(STORE,'readwrite',s=>s.put(d))}await loadAll()});
+    toastAction(`Deleted collection ${c.name}`,'Undo',async()=>{try{if(currentId&&affected.some(d=>d.id===currentId)&&!await flushPendingSave())return;const restore=affected.map(d=>({...documentSnapshot(docs.find(x=>x.id===d.id)||d),collectionId:colId}));await request([STORE,CSTORE],'readwrite',stores=>{stores[CSTORE].put(c);restore.forEach(d=>stores[STORE].put(d))});await loadAll()}catch(error){toast(storageErrorMessage(error,'restore the collection'))}});
   };
 }
 function extractLinkTargets(md){return [...new Set([...md.matchAll(/!?\[[^\]]*\]\((<[^>]+>|(?:[^\s()]|\([^)]*\))+)(?:\s+"[^"]*")?\)/g)].map(m=>m[1].replace(/^<|>$/g,'')))]}
 function toolAction(name){const md=editor.value;if(!md.trim()){toast('Paste or write some content first');return}if(name==='copy'){clipboardCopy(md,'Markdown copied');return}if(name==='toc'){const t=toc(md);if(!t){toast('Add headings to generate a table of contents');return}openSheet({eyebrow:'TABLE OF CONTENTS',title:'Your outline',lead:'Copy it into your document or insert it at the top.',body:`<textarea id="resultText">${esc(t)}</textarea>`,foot:'<button class="button subtle" id="copyResult">Copy</button><button class="button primary" id="insertResult">Insert at top</button>'});$('#copyResult').onclick=()=>clipboardCopy(t,'Table of contents copied');$('#insertResult').onclick=()=>{undoStack.push(editor.value);redoStack=[];editor.value=t+'\n\n'+editor.value;renderPreview();markEdit();closeSheet()}}else if(name==='links'){const links=extractLinkTargets(md);openSheet({eyebrow:'LINKS IN THIS DOCUMENT',title:`${links.length} ${links.length===1?'link':'links'}`,lead:'Copy or edit the extracted references.',body:`<textarea id="resultText">${esc(links.join('\n'))}</textarea>`,foot:'<button class="button subtle" id="copyResult">Copy links</button><button class="button primary" id="doneSheet">Done</button>'});$('#copyResult').onclick=()=>clipboardCopy(links.join('\n'),'Links copied');$('#doneSheet').onclick=closeSheet}else if(name==='validate')validate();else if(name==='table'){const t=csvToMD(md);if(!t){toast('No CSV or tab-separated rows found');return}undoStack.push(editor.value);redoStack=[];editor.value=t;renderPreview();markEdit();toast('Table converted to Markdown')}else if(name==='merge')mergeDialog()}
-function startNewDocument(trigger){const anchor=trigger||$('#newDoc');const activeCol=(activeView==='documents'&&$('#collectionFilter')?.value&&$('#collectionFilter').value!=='all')?$('#collectionFilter').value:null;const ctxCol=collections.find(c=>c.id===activeCol);openPopover(anchor,`<div class="pop-title">NEW DOCUMENT</div><button class="pop-item" id="blankDoc"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>Blank page</b><small>${ctxCol?esc(ctxCol.name)+': files under this collection':'Start from scratch'}</small></div></button><button class="pop-item" id="importDoc"><svg class="ico"><use href="#i-upload"/></svg><div class="pop-label"><b>Import files</b><small>Combine files into one document</small></div></button><button class="pop-item" id="importUrlDoc"><svg class="ico"><use href="#i-link"/></svg><div class="pop-label"><b>Import from URL</b><small>Use a public direct-download link</small></div></button>`);$('#blankDoc').onclick=async()=>{closePopover();const d=await createDocument();if(activeCol){const doc=docs.find(x=>x.id===d.id);if(doc){doc.collectionId=activeCol;await putDocs([d.id]);await loadAll();toastAction('Filed under '+ctxCol.name,'Undo',async()=>{doc.collectionId=null;await putDocs([d.id]);await loadAll()})}}};$('#importDoc').onclick=()=>{closePopover();beginImport('combine')};$('#importUrlDoc').onclick=()=>{closePopover();showURLImport('combine')}}
+function startNewDocument(trigger){const anchor=trigger||$('#newDoc');const activeCol=(activeView==='documents'&&$('#collectionFilter')?.value&&$('#collectionFilter').value!=='all')?$('#collectionFilter').value:null;const ctxCol=collections.find(c=>c.id===activeCol);openPopover(anchor,`<div class="pop-title">NEW DOCUMENT</div><button class="pop-item" id="blankDoc"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>Blank page</b><small>${ctxCol?esc(ctxCol.name)+': files under this collection':'Start from scratch'}</small></div></button><button class="pop-item" id="importDoc"><svg class="ico"><use href="#i-upload"/></svg><div class="pop-label"><b>Import files</b><small>Combine files into one document</small></div></button><button class="pop-item" id="importUrlDoc"><svg class="ico"><use href="#i-link"/></svg><div class="pop-label"><b>Import from URL</b><small>Use a public direct-download link</small></div></button>`);$('#blankDoc').onclick=async()=>{closePopover();const id=await createDocument('','Untitled document',activeCol?{collectionId:activeCol}:{});if(id&&activeCol)toast('Created in '+(ctxCol?.name||'collection'))};$('#importDoc').onclick=()=>{closePopover();beginImport('combine')};$('#importUrlDoc').onclick=()=>{closePopover();showURLImport('combine')}}
 function insertAtCursor(text){const a=editor.selectionStart??editor.value.length,b=editor.selectionEnd??a;undoStack.push(editor.value);if(undoStack.length>30)undoStack.shift();redoStack=[];editor.value=editor.value.slice(0,a)+text+editor.value.slice(b);const p=a+text.length;editor.focus();editor.setSelectionRange(p,p);renderPreview();markEdit()}
 // Wiring
 $('#newDoc').onclick=e=>startNewDocument(e.currentTarget);
 $('#libraryNew').onclick=e=>startNewDocument(e.currentTarget);
 $('#journeyBack').onclick=()=>{if(!navigationStack.length)return;if(history.state?.markdeskRoute)history.back();else restoreNavigation()};
-window.addEventListener('popstate',()=>{if(navigationStack.length)restoreNavigation()});
-$('#backHome').onclick=()=>{if(sharedView)exitSharedView();if(currentId||activeView!=='workspace')rememberNavigation();currentId=null;showView('workspace',false,true)};
+window.addEventListener('popstate',()=>{if(navigationStack.length)restoreNavigation().catch(error=>{console.error(error);toast('Could not restore the previous view.')})});
+$('#backHome').onclick=async()=>{if(currentId&&!sharedView&&!await flushPendingSave())return;if(sharedView)exitSharedView();if(currentId||activeView!=='workspace')rememberNavigation();currentId=null;showView('workspace',false,true)};
 $('#undoBtn').onclick=undoEditor;$('#redoBtn').onclick=redoEditor;
 $('#startEditing').onclick=()=>capture($('#captureInput').value);
 $('#captureInput').addEventListener('paste',e=>{const html=e.clipboardData?.getData('text/html')||'',text=e.clipboardData?.getData('text/plain')||'';if(html&&/<(?:h[1-6]|p|ul|ol|table|blockquote|pre|strong|a)\b/i.test(html)){e.preventDefault();insertTextAtSelection($('#captureInput'),detectAndConvert(text,html));toast('Rich content converted')}});
 $('#captureInput').addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')capture(e.target.value)});
 editor.addEventListener('input',()=>{if(currentId){undoStack.push(savedState);if(undoStack.length>30)undoStack.shift();redoStack=[];savedState=editor.value}renderPreview();markEdit()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushPendingSave()});window.addEventListener('pagehide',()=>{flushPendingSave()});
 let syncingScroll=false;$('#preview').addEventListener('scroll',()=>{if(syncingScroll)return;syncingScroll=true;const p=$('#preview'),ratio=p.scrollTop/Math.max(1,p.scrollHeight-p.clientHeight);const e=editor;e.scrollTop=ratio*(e.scrollHeight-e.clientHeight);requestAnimationFrame(()=>syncingScroll=false)});editor.addEventListener('scroll',()=>{if(syncingScroll)return;syncingScroll=true;const ratio=editor.scrollTop/Math.max(1,editor.scrollHeight-editor.clientHeight);const p=$('#preview');p.scrollTop=ratio*(p.scrollHeight-p.clientHeight);requestAnimationFrame(()=>syncingScroll=false)});
 editor.addEventListener('paste',e=>{const html=e.clipboardData?.getData('text/html')||'';if(!html||!/<(?:h[1-6]|p|ul|ol|table|blockquote|pre|strong|a)\b/i.test(html))return;const text=e.clipboardData?.getData('text/plain')||'',markdown=detectAndConvert(text,html);if(markdown&&markdown!==text){e.preventDefault();insertAtCursor(markdown);toast('Rich content converted')}});
 $('#docTitle').addEventListener('input',()=>{if(currentId)markEdit()});
-$('#docTitle').addEventListener('blur',()=>{const d=docs.find(x=>x.id===currentId);if(d){d.title=$('#docTitle').value.trim()||'Untitled document';d.content=editor.value;$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title;clearTimeout(timer);persist(d)}});
+$('#docTitle').addEventListener('blur',()=>{const d=docs.find(x=>x.id===currentId);if(d){d.title=$('#docTitle').value.trim()||'Untitled document';$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title;flushPendingSave(currentId)}});
 $('#docList').addEventListener('click',e=>{
   const menu=e.target.closest('[data-doc-menu]');if(menu){e.stopPropagation();showDocMenu(menu.dataset.docMenu,menu);return}
   const file=e.target.closest('[data-doc-file]');if(file){e.stopPropagation();chooseCollection(file.dataset.docFile,file);return}
@@ -386,14 +439,14 @@ $('#docList').addEventListener('click',e=>{
   const row=e.target.closest('[data-id]');if(row)openDoc(row.dataset.id)
 });
 $('#recentGrid').addEventListener('click',e=>{const row=e.target.closest('[data-id]');if(row)openDoc(row.dataset.id)});
-$$('.nav-item[data-view]').forEach(b=>b.onclick=()=>{if(sharedView)exitSharedView();showView(b.dataset.view);$('#sidebar').classList.remove('open');document.querySelector('.mobile-scrim')?.classList.remove('show')});
-$('#seeAll').onclick=()=>showView('documents');
+$$('.nav-item[data-view]').forEach(b=>b.onclick=async()=>{if(currentId&&!sharedView&&!await flushPendingSave())return;if(sharedView)exitSharedView();showView(b.dataset.view);$('#sidebar').classList.remove('open');document.querySelector('.mobile-scrim')?.classList.remove('show')});
+$('#seeAll').onclick=async()=>{if(!currentId||sharedView||await flushPendingSave())showView('documents')};
 
 $('#moreEditorActions').onclick=()=>{const m=$('#editorActionsMenu'),r=$('#moreEditorActions').getBoundingClientRect();m.style.top=Math.min(innerHeight-280,r.bottom+6)+'px';m.style.right=Math.max(12,innerWidth-r.right)+'px';m.classList.toggle('hidden')};
 $('#editorActionsMenu').onclick=e=>{const action=e.target.closest('[data-editor-action]')?.dataset.editorAction;if(!action)return;$('#editorActionsMenu').classList.add('hidden');if(action==='import')beginImport('append');else toolAction(action)};
 $('#copyRendered').onclick=()=>clipboardCopy($('#preview').innerText,'Rendered text copied');
 $('#exportOpen').onclick=()=>$('#exportMenu').classList.toggle('hidden');
-$('#exportMenu').onclick=e=>{const b=e.target.closest('[data-export]');if(!b)return;$('#exportMenu').classList.add('hidden');exportDoc(b.dataset.export)};
+$('#exportMenu').onclick=async e=>{const b=e.target.closest('[data-export]');if(!b)return;$('#exportMenu').classList.add('hidden');if(currentId&&!sharedView&&!await flushPendingSave())return;await exportDoc(b.dataset.export)};
 document.addEventListener('click',e=>{if(!e.target.closest('#exportOpen,#exportMenu'))$('#exportMenu').classList.add('hidden');if(!e.target.closest('#moreEditorActions,#editorActionsMenu'))$('#editorActionsMenu').classList.add('hidden');if(popTrigger&&!e.target.closest('#genericPopover')&&e.target!==popTrigger&&!popTrigger.contains(e.target))closePopover()});
 $('#findBtn').onclick=()=>{$('#findbar').classList.toggle('hidden');if(!$('#findbar').classList.contains('hidden'))$('#findInput').focus()};$('#findClose').onclick=()=>{$('#findbar').classList.add('hidden');editor.focus()};
 function findMatches(q){const src=editor.value;if(!q)return[];const i0=src.toLowerCase().indexOf(q.toLowerCase());if(i0<0)return[];const matches=[];let i=i0;while(i>=0){matches.push(i);i=src.toLowerCase().indexOf(q.toLowerCase(),i+1)}return matches}
@@ -416,7 +469,7 @@ $('#bulkMerge').onclick=()=>mergeDialog([...selected]);
 $('#librarySearch').oninput=()=>activeView==='collections'?renderLibrary('collections'):filterLibrary();$('#collectionFilter').onchange=filterLibrary;
 $('#libraryList').addEventListener('change',e=>{if(e.target.dataset.select){e.target.checked?selected.add(e.target.dataset.select):selected.delete(e.target.dataset.select);const boxes=$$('#libraryList [data-select]'),checked=boxes.filter(x=>x.checked).length,all=$('#selectAllDocs');all.checked=boxes.length>0&&checked===boxes.length;all.indeterminate=checked>0&&checked<boxes.length;updateSelectionStatus()}});
 $('#selectAllDocs').onchange=e=>{$$('#libraryList [data-select]').forEach(box=>{box.checked=e.target.checked;e.target.checked?selected.add(box.dataset.select):selected.delete(box.dataset.select)});e.target.indeterminate=false;updateSelectionStatus()};
-$('#libraryList').addEventListener('click',e=>{const c=e.target.closest('[data-col]');if(c){showView('documents');$('#collectionFilter').value=c.dataset.col;filterLibrary()}});
+
 // Drag and drop for moving documents across collections
 let dragSrcId = null;
 $('#libraryList').addEventListener('dragstart', e => {
@@ -463,12 +516,12 @@ $('#libraryList').addEventListener('drop', async e => {
   if (!doc) return;
   const prevColId = doc.collectionId;
   doc.collectionId = targetColId;
-  await request(STORE, 'readwrite', s => s.put(doc));
+  if(!await putDocs([doc.id])){doc.collectionId=prevColId;return;}
   await loadAll();
   filterLibrary();
   toastAction(`Moved "${doc.title}" to this collection`, 'Undo', async () => {
     doc.collectionId = prevColId;
-    await request(STORE, 'readwrite', s => s.put(doc));
+    if(!await putDocs([doc.id])){doc.collectionId=targetColId;return;}
     await loadAll();
     filterLibrary();
   });
@@ -520,12 +573,12 @@ $('#docList').addEventListener('drop', async e => {
   const prevColId = doc.collectionId;
   if (doc.collectionId !== targetColId) {
     doc.collectionId = targetColId;
-    await request(STORE, 'readwrite', s => s.put(doc));
+    if(!await putDocs([doc.id])){doc.collectionId=prevColId;return;}
     await loadAll();
     renderSidebar();
     toastAction(`Moved "${doc.title}" to this collection`, 'Undo', async () => {
       doc.collectionId = prevColId;
-      await request(STORE, 'readwrite', s => s.put(doc));
+      if(!await putDocs([doc.id])){doc.collectionId=targetColId;return;}
       await loadAll();
       renderSidebar();
     });
@@ -535,32 +588,68 @@ $('#bulkDelete').onclick=()=>showDeleteConfirmation([...selected],false);
 $('#clearAllDocs').onclick=()=>showDeleteConfirmation(docs.map(d=>d.id),true);
 $('#newCollection').onclick=()=>collectionDialog(null,$('#newCollection'));
 $('#clearAllCollections').onclick=showClearAllCollections;
-function showClearAllCollections(){const box=$('#clearCollectionsConfirm');if(!collections.length){toast('There are no collections to clear');return}const total=docs.reduce((n,d)=>n+(d.collectionId?1:0),0);box.innerHTML=`<span>Delete ${collections.length} collection${collections.length===1?'':'s'}? ${total} document${total===1?'':'s'} will be kept in Recent.</span><button class="button subtle" id="cancelClearCollections">Keep collections</button><button class="button danger" id="confirmClearCollections">Delete all</button>`;box.classList.remove('hidden');$('#cancelClearCollections').onclick=()=>box.classList.add('hidden');$('#confirmClearCollections').onclick=async()=>{for(const d of docs.filter(x=>x.collectionId)){d.collectionId=null;await request(STORE,'readwrite',s=>s.put(d))}await request(CSTORE,'readwrite',s=>collections.forEach(c=>s.delete(c.id)));box.classList.add('hidden');await loadAll();renderLibrary('collections');toast('All collections deleted')}};
+function showClearAllCollections(){
+  const box=$('#clearCollectionsConfirm');if(!collections.length){toast('There are no collections to clear');return}
+  const total=docs.reduce((n,d)=>n+(d.collectionId?1:0),0);
+  box.innerHTML=`<span>Delete ${collections.length} collection${collections.length===1?'':'s'}? ${total} document${total===1?'':'s'} will be kept in Recent.</span><button class="button subtle" id="cancelClearCollections">Keep collections</button><button class="button danger" id="confirmClearCollections">Delete all</button>`;
+  box.classList.remove('hidden');$('#cancelClearCollections').onclick=()=>box.classList.add('hidden');
+  $('#confirmClearCollections').onclick=async()=>{
+    if(currentId&&docs.some(d=>d.id===currentId&&d.collectionId)&&!await flushPendingSave())return;
+    const now=Date.now(),unfiled=docs.filter(d=>d.collectionId).map(d=>({...documentSnapshot(d),collectionId:null,updated:now}));
+    try{await request([STORE,CSTORE],'readwrite',stores=>{unfiled.forEach(d=>stores[STORE].put(d));collections.forEach(c=>stores[CSTORE].delete(c.id))})}catch(error){toast(storageErrorMessage(error,'delete collections'));return}
+    box.classList.add('hidden');await loadAll();renderLibrary('collections');toast('All collections deleted');
+  };
+}
+
 $('#libraryList').addEventListener('click',async e=>{
   const open=e.target.closest('[data-open]')?.dataset.open;if(open){openDoc(open);return}
   const mv=e.target.closest('[data-move]')?.dataset.move;if(mv){chooseCollection(mv,e.target.closest('[data-move]'));return}
   const fc=e.target.closest('[data-file-col]')?.dataset.fileCol;if(fc){chooseCollection(fc,e.target.closest('[data-file-col]'));return}
-  const oc=e.target.closest('[data-open-col]')?.dataset.openCol;if(oc){showView('documents');$('#collectionFilter').value=oc;filterLibrary();return}
-  const cl=e.target.closest('[data-col]')?.dataset.col;if(cl){showView('documents');$('#collectionFilter').value=cl;filterLibrary();return}
-  const dup=e.target.closest('[data-dup]')?.dataset.dup;if(dup){const d=docs.find(x=>x.id===dup);await createDocument(d.content,d.title+' copy');return}
+  const oc=e.target.closest('[data-open-col]')?.dataset.openCol;if(oc){if(currentId&&!sharedView&&!await flushPendingSave())return;showView('documents');$('#collectionFilter').value=oc;filterLibrary();return}
+  const cl=e.target.closest('[data-col]')?.dataset.col;if(cl){if(currentId&&!sharedView&&!await flushPendingSave())return;showView('documents');$('#collectionFilter').value=cl;filterLibrary();return}
+  const dup=e.target.closest('[data-dup]')?.dataset.dup;if(dup){const d=docs.find(x=>x.id===dup);await createDocument(d.id===currentId&&!sharedView?editor.value:d.content,(d.id===currentId&&!sharedView?($('#docTitle').value.trim()||d.title):d.title)+' copy',{collectionId:d.collectionId||undefined});return}
   const del=e.target.closest('[data-delete]')?.dataset.delete;if(del){const actions=e.target.closest('.row-actions');actions.innerHTML='<span class="inline-question">Delete this document?</span><button class="button subtle" data-delete-cancel>Keep</button><button class="button danger" data-delete-yes="'+del+'">Delete</button>';return}
   const delYes=e.target.closest('[data-delete-yes]')?.dataset.deleteYes;if(delYes){await deleteDocuments([delYes]);return}
   if(e.target.closest('[data-delete-cancel]')){filterLibrary();return}
   const rc=e.target.closest('[data-rename-col]')?.dataset.renameCol;if(rc){collectionDialog(rc,e.target.closest('[data-rename-col]'));return}
   const dc=e.target.closest('[data-delete-col]')?.dataset.deleteCol;if(dc){const row=e.target.closest('.library-row'),actions=row?.querySelector('.row-actions');if(actions)actions.innerHTML='<span class="inline-question">Delete collection? Documents will be kept.</span><button class="button subtle" data-col-delete-cancel>Keep</button><button class="button danger" data-col-delete-yes="'+dc+'">Delete</button>';return}
-  const colYes=e.target.closest('[data-col-delete-yes]')?.dataset.colDeleteYes;if(colYes){for(const d of docs.filter(x=>x.collectionId===colYes)){d.collectionId=null;await request(STORE,'readwrite',s=>s.put(d))}await request(CSTORE,'readwrite',s=>s.delete(colYes));await loadAll();renderLibrary('collections');return}
+  const colYes=e.target.closest('[data-col-delete-yes]')?.dataset.colDeleteYes;if(colYes){if(currentId&&docs.some(d=>d.id===currentId&&d.collectionId===colYes)&&!await flushPendingSave())return;const unfiled=docs.filter(d=>d.collectionId===colYes).map(d=>({...documentSnapshot(d),collectionId:null}));try{await request([STORE,CSTORE],'readwrite',stores=>{unfiled.forEach(d=>stores[STORE].put(d));stores[CSTORE].delete(colYes)})}catch(error){toast(storageErrorMessage(error,'delete the collection'));return}await loadAll();renderLibrary('collections');return}
   if(e.target.closest('[data-col-delete-cancel]')){renderLibrary('collections');return}
 });
-$('#bulkExport').onclick=exportSelectedZip;
-$('#bulkMove').onclick=()=>{if(!selected.size){toast('Select documents first');return}const ids=[...selected];const anchor=$('#bulkMove');const items=collections.map(c=>`<button class="pop-item" data-bulk-col="${c.id}"><i class="col-dot" style="--dh:${colHue(c)}"></i><div class="pop-label"><b>${esc(c.name)}</b><small>${docs.filter(d=>d.collectionId===c.id).length} document${docs.filter(d=>d.collectionId===c.id).length===1?'':'s'}</small></div></button>`).join('');openPopover(anchor,`<div class="pop-title">MOVE ${ids.length} DOCUMENT${ids.length===1?'':'S'} TO</div>`+(items||'')+(items?'<div class="pop-divider"></div>':'')+`<button class="pop-item" id="bulkMakeCollection"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>Quick create</b><small>New collection, then move everything here</small></div></button>`,{force:true});$('#genericPopover').onclick=async e=>{const b=e.target.closest('[data-bulk-col]');if(b){const col=b.dataset.bulkCol;const prev=ids.map(id=>docs.find(x=>x.id===id)?.collectionId);ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=col});await putDocs(ids);selected.clear();closePopover();await loadAll();filterLibrary();toastAction(`Moved ${ids.length} document${ids.length===1?'':'s'}`,'Undo',async()=>{ids.forEach((id,i)=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=prev[i]});await putDocs(ids);await loadAll();filterLibrary()});return}if(e.target.id==='bulkMakeCollection'){const c={id:uid(),name:'New collection'};await request(CSTORE,'readwrite',s=>s.put(c));ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=c.id});await putDocs(ids);selected.clear();closePopover();await loadAll();filterLibrary();toastAction(`Created ${c.name} · moved ${ids.length} document${ids.length===1?'':'s'}`,'Undo',async()=>{ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=null});await putDocs(ids);await request(CSTORE,'readwrite',s=>s.delete(c.id));await loadAll();filterLibrary()})}}};
+$('#bulkExport').onclick=async()=>{if(currentId&&!sharedView&&!await flushPendingSave())return;exportSelectedZip()};
+$('#bulkMove').onclick=()=>{if(!selected.size){toast('Select documents first');return}const ids=[...selected];const anchor=$('#bulkMove');const items=collections.map(c=>`<button class="pop-item" data-bulk-col="${c.id}"><i class="col-dot" style="--dh:${colHue(c)}"></i><div class="pop-label"><b>${esc(c.name)}</b><small>${docs.filter(d=>d.collectionId===c.id).length} document${docs.filter(d=>d.collectionId===c.id).length===1?'':'s'}</small></div></button>`).join('');openPopover(anchor,`<div class="pop-title">MOVE ${ids.length} DOCUMENT${ids.length===1?'':'S'} TO</div>`+(items||'')+(items?'<div class="pop-divider"></div>':'')+`<button class="pop-item" id="bulkMakeCollection"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>Quick create</b><small>New collection, then move everything here</small></div></button>`,{force:true});$('#genericPopover').onclick=async e=>{const b=e.target.closest('[data-bulk-col]');if(b){const col=b.dataset.bulkCol;const prev=ids.map(id=>docs.find(x=>x.id===id)?.collectionId);ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=col});if(!await putDocs(ids)){ids.forEach((id,i)=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=prev[i]});return}selected.clear();closePopover();await loadAll();filterLibrary();toastAction(`Moved ${ids.length} document${ids.length===1?'':'s'}`,'Undo',async()=>{const moved=ids.map(id=>docs.find(x=>x.id===id)?.collectionId);ids.forEach((id,i)=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=prev[i]});if(!await putDocs(ids)){ids.forEach((id,i)=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=moved[i]});return}await loadAll();filterLibrary()});return}if(e.target.id==='bulkMakeCollection'){const c={id:uid(),name:'New collection'};try{await request(CSTORE,'readwrite',s=>s.add(c))}catch(error){toast(storageErrorMessage(error,'create the collection'));return}ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=c.id});if(!await putDocs(ids)){await request(CSTORE,'readwrite',store=>store.delete(c.id));await loadAll();return}selected.clear();closePopover();await loadAll();filterLibrary();toastAction(`Created ${c.name} · moved ${ids.length} document${ids.length===1?'':'s'}`,'Undo',async()=>{ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=null});await putDocs(ids);await request(CSTORE,'readwrite',s=>s.delete(c.id));await loadAll();filterLibrary()})}}};
 $('#renameCollection').onclick=()=>currentId&&chooseCollection(currentId,$('#renameCollection'));
 $('#docMenu').onclick=()=>currentId&&showDocMenu(currentId,$('#docMenu'));
 $('#sampleBtn').onclick=()=>createDocument('# A little clarity\n\nGood content has a way of finding its shape. This sample shows how MarkDesk turns a few lines into something easier to read and reuse.\n\n## A short list\n\n- Keep the useful details\n- Make the structure clear\n- Share it when you are ready\n\n> Start with what you have.','A little clarity');
-$('#searchOpen').onclick=()=>{showView('documents');$('#librarySearch').focus()};
-$('#backupBtn').onclick=()=>download(JSON.stringify({version:1,exported:new Date().toISOString(),documents:docs,collections},null,2),'markdesk-backup.json','application/json');
-$('#clearData').onclick=()=>{openSheet({eyebrow:'CLEAR LOCAL DATA',title:'Remove this device’s MarkDesk library?',lead:'This permanently deletes all documents and collections stored in this browser. Export a backup first if you may need them later.',body:'',foot:'<button class="button subtle" id="cancelClearData">Keep my library</button><button class="button danger" id="confirmClearData">Clear local data</button>'});$('#cancelClearData').onclick=closeSheet;$('#confirmClearData').onclick=async()=>{await request(STORE,'readwrite',s=>s.clear());await request(CSTORE,'readwrite',s=>s.clear());selected.clear();currentId=null;closeSheet();await loadAll();showView('workspace');toast('Local data cleared. Your documents are gone from this device.')}};
+$('#searchOpen').onclick=async()=>{if(currentId&&!sharedView&&!await flushPendingSave())return;showView('documents');$('#librarySearch').focus()};
+$('#backupBtn').onclick=async()=>{if(currentId&&!sharedView&&!await flushPendingSave())return;download(JSON.stringify({version:1,exported:new Date().toISOString(),documents:docs,collections},null,2),'markdesk-backup.json','application/json')};
+$('#clearData').onclick=()=>{openSheet({eyebrow:'CLEAR LOCAL DATA',title:'Remove this device’s MarkDesk library?',lead:'This permanently deletes all documents and collections stored in this browser. Export a backup first if you may need them later.',body:'',foot:'<button class="button subtle" id="cancelClearData">Keep my library</button><button class="button danger" id="confirmClearData">Clear local data</button>'});$('#cancelClearData').onclick=closeSheet;$('#confirmClearData').onclick=async()=>{clearTimeout(timer);timer=null;clearingData=true;try{await request([STORE,CSTORE],'readwrite',stores=>{stores[STORE].clear();stores[CSTORE].clear()});selected.clear();currentId=null;if(sharedView)exitSharedView();closeSheet();await loadAll();showView('workspace');toast('Local data cleared. Your documents are gone from this device.')}catch(error){console.error('Could not clear local data',error);toast(storageErrorMessage(error,'clear local data'))}finally{clearingData=false}}};
 $('#restoreBtn').onclick=()=>$('#backupInput').click();
-$('#backupInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const backup=JSON.parse(await file.text());if(!Array.isArray(backup.documents)||!Array.isArray(backup.collections))throw Error('This file is not a MarkDesk library backup.');const colMap=new Map();for(const source of backup.collections){if(!source?.name)continue;let target=collections.find(c=>c.name.toLowerCase()===String(source.name).toLowerCase());if(!target){target={id:uid(),name:String(source.name)};await request(CSTORE,'readwrite',s=>s.put(target));collections.push(target)}colMap.set(source.id,target.id)}const used=new Set(docs.map(d=>d.id));let count=0;for(const source of backup.documents){if(typeof source?.content!=='string')continue;let id=source.id&&!used.has(source.id)?source.id:uid();while(used.has(id))id=uid();used.add(id);await request(STORE,'readwrite',s=>s.put({...source,id,title:String(source.title||'Imported document'),collectionId:colMap.get(source.collectionId)||null,created:Number(source.created)||Date.now(),updated:Number(source.updated)||Date.now()}));count++}await loadAll();toast('Restored '+count+' documents. They are now in your library.')}catch(err){toast('That backup could not be read. Check that it is a MarkDesk JSON export, then try again.')}};
+$('#backupInput').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  if(currentId&&!sharedView&&!await flushPendingSave())return;
+  try{
+    const backup=JSON.parse(await file.text());
+    if(!Array.isArray(backup.documents)||!Array.isArray(backup.collections))throw Error('This file is not a MarkDesk library backup.');
+    const colMap=new Map(),createdCollections=[];
+    for(const source of backup.collections){
+      if(!source?.name)continue;
+      const name=String(source.name).trim().slice(0,60);if(!name)continue;
+      let target=collections.find(c=>String(c.name).toLowerCase()===name.toLowerCase())||createdCollections.find(c=>c.name.toLowerCase()===name.toLowerCase());
+      if(!target){target={id:uid(),name};createdCollections.push(target)}
+      colMap.set(source.id,target.id);
+    }
+    const used=new Set(docs.map(d=>d.id)),createdDocuments=[];
+    for(const source of backup.documents){
+      if(typeof source?.content!=='string')continue;
+      let id=typeof source.id==='string'&&source.id&&!used.has(source.id)?source.id:uid();while(used.has(id))id=uid();used.add(id);
+      const now=Date.now(),created=Number(source.created),updated=Number(source.updated);
+      createdDocuments.push({...source,id,title:String(source.title||'Imported document'),collectionId:colMap.get(source.collectionId)||null,created:Number.isFinite(created)&&created>0?created:now,updated:Number.isFinite(updated)&&updated>0?updated:now});
+    }
+    await request([STORE,CSTORE],'readwrite',stores=>{createdCollections.forEach(c=>stores[CSTORE].add(c));createdDocuments.forEach(d=>stores[STORE].add(d))});
+    try{await loadAll();toast(`Restored ${createdDocuments.length} documents. They are now in your library.`)}catch(error){console.error('Backup restored but library refresh failed',error);toast('Backup was restored, but the library could not refresh. Reload to verify it.')}
+  }catch(error){console.error('MarkDesk backup restore failed',error);if(error?.name==='QuotaExceededError'||error?.name==='SecurityError')toast(storageErrorMessage(error,'restore the backup'));else toast('That backup could not be read. Check that it is a MarkDesk JSON export, then try again.')}
+};
 $('#modalClose').onclick=closeModal;$('#modal').onclick=e=>{if(e.target.id==='modal')closeModal()};$('#sheetClose').onclick=closeSheet;$('#sheetScrim').onclick=closeSheet;$('#sheetWrap').addEventListener('click',e=>{if(e.target.id==='sheetScrim')closeSheet()});
 $('#menuToggle').onclick=()=>{
   if(window.innerWidth<=700){
@@ -574,7 +663,7 @@ document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey,key=e.key
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#sidebar').classList.remove('open');document.querySelector('.mobile-scrim')?.classList.remove('show')}},true);
 document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey,key=e.key.toLowerCase();if(mod&&key==='y'&&document.activeElement===editor&&!e.defaultPrevented){e.preventDefault();redoEditor()}else if(mod&&key==='z'&&document.activeElement===editor)requestAnimationFrame(updateHistoryControls)});
 
-async function shareDocument(){const d=currentId?docs.find(x=>x.id===currentId):sharedDoc;if(!d){toast('Open a document to share a preview link');return}const url=new URL(location.href);url.hash='doc='+encodeURIComponent(d.id);if(navigator.share){try{await navigator.share({title:'MarkDesk · '+d.title,text:'Open this document as a live preview in MarkDesk',url:url.href});toast('Share sent');return}catch{return}}copyShareLink(url,d.title)}
+async function shareDocument(){if(currentId&&!sharedView&&!await flushPendingSave())return;const d=currentId?docs.find(x=>x.id===currentId):sharedDoc;if(!d){toast('Open a document to share a preview link');return}const url=new URL(location.href);url.hash='doc='+encodeURIComponent(d.id);if(navigator.share){try{await navigator.share({title:'MarkDesk · '+d.title,text:'Open this document as a live preview in MarkDesk',url:url.href});toast('Share sent');return}catch{return}}copyShareLink(url,d.title)}
 function copyShareLink(url,title){navigator.clipboard?.writeText(url.href).then(()=>toast('Preview link copied')).catch(()=>toast('Select the address bar and copy the link manually'))}
 function openSharedPreview(id){
   sharedDoc=docs.find(x=>x.id===id);

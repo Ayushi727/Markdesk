@@ -10,6 +10,7 @@ const test = require('node:test');
 const root = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const pdf = fs.readFileSync(path.join(root, 'pdf-export.js'), 'utf8');
+const quietConsole = { error() {} };
 
 function section(source, start, end) {
   const from = source.indexOf(start);
@@ -80,6 +81,61 @@ test('XLSX import formats date serials and preserves general numbers', async () 
   });
   const output = await convert({});
   assert.match(output, /\| 5 \| 2023-03-15 \| 2023-03-16 \|/);
+});
+
+test('IndexedDB transactions are serialized and aborted transactions reject', async () => {
+  const source = section(app, 'function request(stores,mode,fn){', '\nasync function loadAll');
+  let active = 0, peak = 0;
+  const db = { transaction() {
+    active++;
+    peak = Math.max(peak, active);
+    const tx = {
+      error: null,
+      objectStore(name) { return { getAll: () => ({ result: [name] }), put: value => ({ result: value.id }), add: value => ({ result: value.id }) }; },
+      abort() { this.error = new Error('transaction aborted'); queueMicrotask(() => { active--; this.onabort?.(); }); }
+    };
+    setTimeout(() => { if (!tx.error) { active--; tx.oncomplete?.(); } }, 5);
+    return tx;
+  } };
+  const build = new Function('db', 'transactionQueue', 'toast', 'storageErrorMessage', 'console', `${source}\nreturn {request, getQueue:()=>transactionQueue};`);
+  const ctx = build(db, Promise.resolve(), () => {}, () => 'storage error', quietConsole);
+  const values = await Promise.all([
+    ctx.request('documents', 'readonly', store => store.getAll()),
+    ctx.request(['documents', 'collections'], 'readonly', stores => [stores.documents.getAll(), stores.collections.getAll()])
+  ]);
+  assert.deepEqual(values, [['documents'], [['documents'], ['collections']]]);
+  assert.equal(peak, 1, 'read/write transactions must not overlap or reorder');
+
+  const aborting = build({ transaction() {
+    return { error: null, objectStore: () => ({}), abort() { queueMicrotask(() => this.onabort?.()); } };
+  } }, Promise.resolve(), () => {}, () => 'storage error', quietConsole);
+  await assert.rejects(aborting.request('documents', 'readwrite', () => { throw new Error('bad operation'); }), /bad operation/);
+});
+
+test('new document creation writes before opening and reports storage failure', async () => {
+  const source = section(app, "async function createDocument(content='',title='Untitled document',opts={}){", '\nasync function openDoc');
+  function make({ fail = false } = {}) {
+    const stored = [], docs = [], opened = [], messages = [];
+    let id = 0;
+    const loadAll = async () => { docs.splice(0, docs.length, ...stored.map(d => ({ ...d }))); };
+    const request = async (_store, _mode, fn) => {
+      if (fail) throw new Error('quota');
+      return fn({ add(d) { stored.push({ ...d }); return { result: d.id }; } });
+    };
+    const run = new Function('STORE','newDoc','request','loadAll','openDoc','flushPendingSave','toast','storageErrorMessage','renderSidebar','renderRecent','docs','collections','console', `let currentId=null,creatingDocument=false;${source};return createDocument;`);
+    return { create: run('documents', (title, content) => ({ id: `doc-${++id}`, title, content, collectionId: null, created: 1, updated: 1 }), request, loadAll, async id => opened.push(id), async () => true, message => messages.push(message), e => `Could not create: ${e.message}`, () => {}, () => {}, docs, [], quietConsole), stored, docs, opened, messages };
+  }
+  const ok = make();
+  const id = await ok.create('content', 'First note');
+  assert.equal(id, 'doc-1');
+  assert.equal(ok.stored.length, 1);
+  assert.equal(ok.docs[0].content, 'content');
+  assert.deepEqual(ok.opened, [id]);
+
+  const broken = make({ fail: true });
+  assert.equal(await broken.create('', 'Cannot save'), null);
+  assert.equal(broken.opened.length, 0);
+  assert.ok(broken.messages.some(message => message.includes('quota')));
 });
 
 test('merge builder honors table-of-contents and common-heading options', () => {

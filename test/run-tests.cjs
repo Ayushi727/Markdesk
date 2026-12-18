@@ -239,7 +239,9 @@ test('sidebar collection delete icon confirms deletion and keeps its documents u
   const sidebar = section(app, 'function renderSidebar(revealDocumentId=null){', '\nfunction toggleSidebarCollection');
   const confirmation = section(app, 'function showSidebarCollectionDeleteConfirmation(id,trigger){', '\nasync function deleteCollections');
   const clickHandler = section(app, "$('#docList').addEventListener('click'", "$('#docList').addEventListener('keydown'");
+  const sidebarStyles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(sidebar, /data-col-delete="\$\{c\.id\}"/);
+  assert.match(sidebarStyles, /\.doc-group-actions button\[data-col-delete\]\{opacity:1;color:var\(--ink-3\)\}/);
   assert.match(clickHandler, /showSidebarCollectionDeleteConfirmation\(deleteCol\.dataset\.colDelete,deleteCol\)/);
   const elements = new Map(['#genericPopover','#cancelSidebarCollectionDelete','#confirmSidebarCollectionDelete'].map(id => [id,{ onclick: null }]));
   const calls = [];

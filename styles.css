@@ -1145,3 +1145,7 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
     .editor-view.fullscreen .panes{height:clamp(200px,70dvh,800px)}
   }
 }
+
+.move-create-form{padding:8px 10px 10px;border-top:1px solid var(--line);margin-top:4px}
+.move-create-form .field-label{margin:0 0 5px}
+.move-create-form .modal-input{width:100%;}

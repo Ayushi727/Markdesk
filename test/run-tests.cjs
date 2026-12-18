@@ -424,15 +424,17 @@ test('simple merge concatenates document bodies only, then asks whether to keep 
   const builderSource = section(app, 'function buildMergedOutput(', '\nfunction mergeRowsHTML');
   const build = new Function(`${builderSource}\nreturn buildMergedOutput;`)();
   assert.equal(build(['  Body one  ', 'Body two']), 'Body one\n\nBody two');
-  const merge = section(app, 'function mergeDialog(ids){', '\nfunction zipStore');
+  const merge = section(app, 'function mergeDialog(ids,trigger){', '\nfunction zipStore');
   assert.match(merge, /Continue/);
-  assert.match(merge, /confirmMergeOriginals\(picked\)/);
+  assert.match(merge, /confirmMergeOriginals\(picked,trigger\|\|/);
   assert.doesNotMatch(merge, /preview|table of contents|common heading/i);
   const combine = section(app, 'async function combineDocuments(ids,discard=false){', '\nfunction confirmMergeOriginals');
   assert.match(combine, /buildMergedOutput\(docs\.filter\(d=>picked\.includes\(d\.id\)\)\.map\(d=>d\.content\)\)/);
-  const choice=section(app,'function confirmMergeOriginals(ids){','\nfunction mergeDialog');
+  const choice=section(app,'function confirmMergeOriginals(ids,trigger){','\nfunction mergeDialog');
   assert.match(choice,/Keep originals/);
   assert.match(choice,/Discard originals/);
+  assert.match(choice,/openPopover\(anchor/);
+  assert.doesNotMatch(choice,/openSheet/);
   assert.match(choice,/combineDocuments\(ids,true\)/);
   const documents=[{id:'a',content:'Alpha body',title:'Alpha filename'},{id:'b',content:'Beta body',title:'Beta filename'}],created=[];
   const run=new Function('docs','currentId','sharedView','flushPendingSave','buildMergedOutput','createDocument','toast',`${combine};return combineDocuments;`)(documents,null,false,async()=>true,build,async(content,title)=>{created.push({content,title});return 'combined'},()=>{});
@@ -451,24 +453,24 @@ test('document titles are used as export filenames, not injected into export con
   assert.doesNotMatch(importSource, /## \$\{x\.title\}/);
 });
 
-test('Quick create is editable and nested clicks work for one/multiple docs; sidebar has Move to but no Delete', () => {
-  const chooser = section(app, 'function chooseCollection(id,trigger){', '\nasync function createCollectionAndFile');
+test('Move to offers existing collections and a working inline Quick create for one or many documents', () => {
+  const moveMenu = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection(ids)');
   const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
   const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
-  const quick = section(app, 'function nextCollectionName(){', '\nfunction renderRecent');
-  assert.match(chooser, /e\.target\.closest\('#quickColBtn'\)/);
-  assert.match(bulk, /e\.target\.closest\('#bulkMakeCollection'\)/);
-  assert.match(bulk, /quickCreateCollection\(ids,anchor\)/);
-  assert.match(quick, /value=\\"\$\{esc\(suggested\)\}\\"/);
-  assert.match(quick, /input\.value\.trim\(\)\|\|suggested/);
-  assert.match(quick, /new collection \$\{n\}/);
+  assert.match(moveMenu, /data-set-col=/);
+  assert.match(moveMenu, /e\.target\.closest\('\[data-set-col\]'\)/);
+  assert.match(moveMenu, /e\.target\.closest\('#quickColBtn'\)/);
+  assert.match(moveMenu, /quickCollectionForm/);
+  assert.match(moveMenu, /Create & move/);
+  assert.match(moveMenu, /save=\(\)=>createCollectionAndFile\(ids,input\.value\.trim\(\)\|\|suggested\)/);
+  assert.match(bulk, /openMoveToMenu\(\[\.\.\.selected\]/);
   assert.match(sidebarMenu, /Move to/);
   assert.match(sidebarMenu, /moveDocCollection/);
   assert.doesNotMatch(sidebarMenu, /deleteDoc/);
 });
 
 test('Quick create suggests the next unused collection number and allows custom naming before creation', () => {
-  const source=section(app,'function nextCollectionName(){','\nfunction quickCreateCollection');
+  const source=section(app,'function nextCollectionName(){','\nfunction renderRecent');
   const next=new Function('collections',`${source};return nextCollectionName;`);
   assert.equal(next([])(),'New collection 1');
   assert.equal(next([{name:'New collection 1'},{name:'New collection 2'}])(),'New collection 3');
@@ -477,7 +479,7 @@ test('Quick create suggests the next unused collection number and allows custom 
 });
 
 test('Quick create atomically creates a collection and files one or many documents without altering their content', async () => {
-  const source = section(app, 'async function createCollectionAndFile(ids,name){', '\nfunction quickCreateCollection');
+  const source = section(app, 'async function createCollectionAndFile(ids,name){', '\nfunction nextCollectionName');
   const docs=[{id:'a',title:'One',content:'alpha',collectionId:null},{id:'b',title:'Two',content:'beta',collectionId:null}],writes={documents:[],collections:[]},messages=[];
   const request=async(_stores,_mode,fn)=>fn({documents:{put:value=>writes.documents.push(value)},collections:{add:value=>writes.collections.push(value)}});
   const create=new Function('STORE','CSTORE','docs','selected','currentId','sharedView','flushPendingSave','uid','request','toast','storageErrorMessage','closePopover','loadAll','activeView','renderLibrary','toastAction',`${source};return createCollectionAndFile;`)('documents','collections',docs,new Set(['a','b']),null,false,async()=>true,()=> 'collection-1',request,()=>{},e=>e.message,()=>{},async()=>{},'documents',()=>{},(message,action,undo)=>messages.push({message,action,undo}));

@@ -272,26 +272,28 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 
 /* Drag and drop visual feedback for documents across collections */
 .doc-entry.dragging{
-  opacity:0.6;
+  opacity:.28;
   background:var(--accent-soft);
-  transform:rotate(5deg);
-  box-shadow:0 4px 12px var(--accent-glow);
-  z-index:1000;
-  position:relative;
+  transform:none;
+  box-shadow:none;
 }
-
-.doc-entry.dragging::before{
-  content:"";
-  position:absolute;
-  top:-4px;
-  left:50%;
-  transform:translateX(-50%);
-  width:8px;
-  height:8px;
-  background:var(--accent);
-  border-radius:50%;
-  box-shadow:0 0 0 2px var(--bg);
+.doc-drag-preview{
+  position:fixed!important;
+  z-index:1500!important;
+  display:flex!important;
+  box-sizing:border-box;
+  pointer-events:none!important;
+  opacity:.98!important;
+  overflow:hidden;
+  background:var(--surface)!important;
+  color:var(--ink)!important;
+  border:1px solid var(--accent)!important;
+  box-shadow:0 8px 24px var(--accent-glow)!important;
+  transform:rotate(2deg)!important;
+  transition:none!important;
+  will-change:left,top;
 }
+.doc-drag-preview .doc-drag-handle,.doc-drag-preview .doc-more,.doc-drag-preview .doc-file{opacity:1}
 
 .library-row.drag-over{
   border-left:3px solid var(--accent);

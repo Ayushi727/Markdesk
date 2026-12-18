@@ -591,9 +591,22 @@ function paintSidebarDropTarget(point){
   if(point.group)point.group.classList.add('drag-over');
   else $('#docList').classList.add('drag-over-unfiled');
 }
+function moveSidebarDragPreview(drag,e){
+  if(!drag.preview){
+    const preview=document.createElement('div'),rect=drag.row.getBoundingClientRect();
+    preview.className='doc-entry doc-drag-preview';
+    preview.innerHTML=drag.row.innerHTML;
+    preview.setAttribute('aria-hidden','true');
+    preview.style.width=`${rect.width}px`;preview.style.height=`${rect.height}px`;
+    document.body.appendChild(preview);drag.preview=preview;
+  }
+  const rect=drag.preview.getBoundingClientRect();
+  drag.preview.style.left=`${Math.max(6,Math.min(e.clientX+12,window.innerWidth-rect.width-6))}px`;
+  drag.preview.style.top=`${Math.max(6,Math.min(e.clientY+12,window.innerHeight-rect.height-6))}px`;
+}
 async function finishSidebarPointerDrag(e,commit){
   const drag=sidebarPointerDrag;if(!drag||drag.pointerId!==e.pointerId)return;
-  sidebarPointerDrag=null;drag.row.classList.remove('dragging');clearSidebarDropState();
+  sidebarPointerDrag=null;drag.row.classList.remove('dragging');drag.preview?.remove();clearSidebarDropState();
   if(!drag.active||!commit)return;
   suppressSidebarClick=true;setTimeout(()=>{suppressSidebarClick=false},0);
   const target=sidebarDropTargetAt(e.clientX,e.clientY);
@@ -613,7 +626,9 @@ $('#docList').addEventListener('pointerdown',e=>{
 document.addEventListener('pointermove',e=>{
   const drag=sidebarPointerDrag;if(!drag||drag.pointerId!==e.pointerId)return;
   if(!drag.active&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<6)return;
-  drag.active=true;drag.row.classList.add('dragging');if(e.cancelable)e.preventDefault();
+  if(!drag.active){drag.active=true;drag.row.classList.add('dragging')}
+  if(e.cancelable)e.preventDefault();
+  moveSidebarDragPreview(drag,e);
   const list=$('#docList'),rect=list.getBoundingClientRect();
   if(e.clientY<rect.top+28)list.scrollTop-=12;else if(e.clientY>rect.bottom-28)list.scrollTop+=12;
   paintSidebarDropTarget(sidebarDropTargetAt(e.clientX,e.clientY));

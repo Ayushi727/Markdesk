@@ -134,6 +134,25 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
+test('Workspace navigation returns to the capture home and honors pending-save failure', async () => {
+  const source = section(app, 'async function navigateHome(){', '\nfunction smartDefaultCollectionName');
+  let flushResult=true,flushCalls=0,remembered=0,exited=0,shown=[];
+  const ui={classList:{remove(){}},innerHTML:''};
+  const build=new Function('currentId','activeView','sharedView','flushPendingSave','rememberNavigation','exitSharedView','$','showView',`${source};return {navigateHome,getCurrent:()=>currentId};`);
+  const home=build('doc-1','workspace',false,async()=>{flushCalls++;return flushResult},()=>{remembered++},()=>{exited++},()=>ui,(...args)=>shown.push(args));
+  assert.equal(await home.navigateHome(),true);
+  assert.equal(home.getCurrent(),null);
+  assert.equal(flushCalls,1);
+  assert.equal(remembered,1);
+  assert.deepEqual(shown,[['workspace',false,true]]);
+  flushResult=false;shown=[];
+  const blocked=build('doc-2','workspace',false,async()=>false,()=>{remembered++},()=>{},()=>ui,(...args)=>shown.push(args));
+  assert.equal(await blocked.navigateHome(),false);
+  assert.equal(blocked.getCurrent(),'doc-2');
+  assert.deepEqual(shown,[],'do not leave the editor when saving fails');
+  assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
+});
+
 test('workspace ambient is crisp, decorative, and pointer-reactive without motion for reduced-motion users', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');

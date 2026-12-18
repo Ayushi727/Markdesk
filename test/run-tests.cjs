@@ -286,7 +286,7 @@ test('Vercel is configured to deploy only the generated static site', async () =
   for (const file of ['index.html', 'styles.css', 'app.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
     assert.ok(fs.existsSync(path.join(root, 'dist', file)), `missing build output: ${file}`);
   }
-  for (const file of ['server.mjs', 'README.md', 'app.js.bak', 'check2.py']) {
+  for (const file of ['server.mjs', 'README.md', 'package.json', 'test/run-tests.cjs']) {
     assert.ok(!fs.existsSync(path.join(root, 'dist', file)), `unexpected published file: ${file}`);
   }
 });
@@ -314,8 +314,8 @@ test('static server allows app files but hides repository helpers and rejects ba
   const base = `http://127.0.0.1:${port}`;
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
-  assert.equal((await fetch(`${base}/app.js.bak`)).status, 404);
-  assert.equal((await fetch(`${base}/check2.py`)).status, 404);
+  assert.equal((await fetch(`${base}/package.json`)).status, 404);
+  assert.equal((await fetch(`${base}/test/run-tests.cjs`)).status, 404);
   assert.equal((await fetch(base, { method: 'POST' })).status, 405);
   assert.equal((await fetch(`${base}/%E0%A4%A`)).status, 400);
 });

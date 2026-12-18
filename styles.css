@@ -193,15 +193,6 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .doc-entry:hover .doc-more{opacity:1}
 .doc-entry .doc-more .ico{width:12px;height:12px}
 
-/* Doc grip - drag handle visibility */
-.doc-grip{
-  opacity:0;
-  transition:opacity .15s var(--ease);
-  margin-right:4px;
-}
-.doc-entry.dragging .doc-grip{opacity:1}
-.doc-entry.dragging .doc-grip{transform:scale(1.2)}
-
 /* Collection group with inline actions (rename / add / delete) */
 .doc-group{margin-bottom:4px}
 .doc-group-label{

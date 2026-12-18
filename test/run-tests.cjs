@@ -125,6 +125,15 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
+test('sidebar drag-and-drop moves between collections, expands destination, and supports unfiling', () => {
+  const source = section(app, '// Drag and drop for sidebar doc entries', "$('#bulkDelete')");
+  assert.match(source, /targetColId=target\?\.dataset\.dropTarget\|\|null/);
+  assert.match(source, /if\(targetColId\)expandedCollections\.add\(targetColId\)/);
+  assert.match(source, /const live=docs\.find\(d=>d\.id===draggedId\)/);
+  assert.match(source, /addEventListener\('dragend'/);
+  assert.match(source, /drag-over-unfiled/);
+});
+
 test('sidebar collections start collapsed and expand for the active document', () => {
   assert.match(app, /expandedCollections=new Set\(\)/);
   const sidebar = section(app, 'function renderSidebar(){', '\nfunction toggleSidebarCollection');

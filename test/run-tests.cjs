@@ -484,7 +484,10 @@ test('sidebar Move to branches out to a selectable submenu on hover and supports
   const menuSource = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
   const submenuSource = section(app, 'function openMoveToSubmenu(trigger,ids){', '\nfunction openMoveToMenu');
   const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
-  const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
+  const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction openDirectCollectionPicker');
+  const directPicker = section(app, 'function openDirectCollectionPicker(ids,trigger){', '\nfunction chooseCollection');
+  const choose = section(app, 'function chooseCollection(id,trigger){', '\nasync function moveDocumentsToCollection');
+  const libraryClick = section(app, "$('#libraryList').addEventListener('click'", "$('#bulkExport').onclick=");
   const buildOptions = new Function('docs','collections','colHue','esc','nextCollectionName', `${optionsSource};return collectionMoveOptions;`)(
     [{id:'d1',collectionId:null}], [{id:'c1',name:'Research'}], () => 210, String, () => 'New collection 1'
   );
@@ -504,6 +507,11 @@ test('sidebar Move to branches out to a selectable submenu on hover and supports
   assert.match(sidebarMenu, /openMoveToSubmenu\(moveButton,\[id\]\)/);
   assert.match(sidebarMenu, /addEventListener\('pointerenter',showMoveChoices\)/);
   assert.match(sidebarMenu, /addEventListener\('focus',showMoveChoices\)/);
+  assert.match(directPicker, /collectionMoveOptions\(ids\)/);
+  assert.match(directPicker, /data-set-col/);
+  assert.match(choose, /openDirectCollectionPicker\(\[id\]/);
+  assert.match(libraryClick, /chooseCollection\(mv,e\.target\.closest\('\[data-move\]'\)\)/);
+  assert.doesNotMatch(directPicker, /openMoveToSubmenu/);
   assert.match(indexHtml, /id="moveToPopover" role="group" aria-label="Move document to collection" aria-hidden="true"/);
 });
 

@@ -181,6 +181,9 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .doc-entry *{-webkit-user-select:none;user-select:none}
 .doc-entry:hover,.doc-entry.current{background:var(--bg-soft);color:var(--ink)}
 .doc-entry.current{background:var(--accent-soft);color:var(--accent-hover);font-weight:600}
+.doc-entry.move-confirmed{animation:sidebarMoveConfirmed .9s ease-out}
+@keyframes sidebarMoveConfirmed{0%{background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-glow)}100%{box-shadow:0 0 0 0 transparent}}
+@media(prefers-reduced-motion:reduce){.doc-entry.move-confirmed{animation:none}}
 .doc-dot{width:7px;height:7px;border-radius:50%;background:hsl(var(--dh,7) 60% 55%);flex:none;transition:transform .2s var(--ease)}
 .doc-entry:hover .doc-dot{transform:scale(1.3)}
 .doc-dot.no-col{background:transparent;border:1.5px dashed var(--line-strong)}

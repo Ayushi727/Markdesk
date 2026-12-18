@@ -83,7 +83,7 @@ async function restoreNavigation(){const previous=navigationStack[navigationStac
 function showView(view,preserveDocument=false,skipHistory=false){if(!skipHistory&&!restoringNavigation&&view!==activeView)rememberNavigation();activeView=view;const inEditor=!!currentId||sharedView;if(view==='workspace'&&!preserveDocument){if(!inEditor){currentId=null;$('#crumbTitle').textContent='Capture'}}welcome.classList.toggle('hidden',view!=='workspace'||inEditor);editorView.classList.toggle('hidden',view!=='workspace'||!inEditor);libraryView.classList.toggle('hidden',view!=='documents'&&view!=='collections');settingsView.classList.toggle('hidden',view!=='settings');if(view==='documents'||view==='collections')renderLibrary(view);$$('.nav-item[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===view));syncJourneyBack()}
 function smartDefaultCollectionName(source='New collection'){const clean=(source||'').replace(/^\d+(?:\.\d+)*[.\s:–—]*/,'').replace(/^(?:chapter|section|part)\s*/i,'').replace(/[-—–_:]+$/,'').trim();return clean?clean.slice(0,48)||'New collection':'New collection'}
 function suggestedCollectionName(){if(currentId){const d=docs.find(x=>x.id===currentId);if(d)return smartDefaultCollectionName(d.title)}return ''}
-function renderSidebar(){
+function renderSidebar(revealDocumentId=null){
   const list=$('#docList');
   const entry=d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="doc-entry ${d.id===currentId?'current':''}" data-id="${d.id}" draggable="false" data-draggable-doc="${d.id}" style="--dh:${c?colHue(c):0}"><button type="button" class="doc-drag-handle" data-doc-drag-handle aria-label="Drag ${esc(d.title)} to a collection" title="Drag to move"><svg class="ico"><use href="#i-grip"/></svg></button><i class="doc-dot${c?'':' no-col'}"></i><span class="doc-name">${esc(d.title)}</span>${c?'':'<button class="doc-file" data-doc-file="'+d.id+'" title="File under a collection" aria-label="File under a collection"><svg class="ico"><use href="#i-folder"/></svg></button>'}<button class="doc-more" data-doc-menu="${d.id}" aria-label="Options for ${esc(d.title)}" title="Document options"><svg class="ico"><use href="#i-dots"/></svg></button></div>`};
   let html='';
@@ -95,6 +95,10 @@ function renderSidebar(){
   const loose=docs.filter(d=>!d.collectionId);
   if(loose.length)html+=loose.map(entry).join('');
   list.innerHTML=html||'<div class="empty-state">Your documents will live here.</div>';
+  if(revealDocumentId){
+    const movedRow=[...list.querySelectorAll('[data-draggable-doc]')].find(row=>row.dataset.draggableDoc===revealDocumentId);
+    if(movedRow){movedRow.scrollIntoView({block:'nearest',behavior:'smooth'});movedRow.classList.add('move-confirmed');setTimeout(()=>movedRow.classList.remove('move-confirmed'),900)}
+  }
   $('#docCount').textContent=docs.length;
 }
 function toggleSidebarCollection(id){if(expandedCollections.has(id))expandedCollections.delete(id);else expandedCollections.add(id);renderSidebar()}
@@ -564,7 +568,7 @@ async function moveSidebarDocument(id,targetCollectionId){
   if(previousCollectionId===target)return false;
   doc.collectionId=target;
   if(target)expandedCollections.add(target);
-  renderSidebar();
+  renderSidebar(id);
   let writePromise;
   const undoMove=async()=>{
     await writePromise;
@@ -572,14 +576,14 @@ async function moveSidebarDocument(id,targetCollectionId){
     const movedCollectionId=live.collectionId||null;if(movedCollectionId===previousCollectionId)return;
     live.collectionId=previousCollectionId;
     if(previousCollectionId)expandedCollections.add(previousCollectionId);
-    renderSidebar();
-    if(!await putDocs([id])){live.collectionId=movedCollectionId;renderSidebar();toast('Could not undo the document move');return}
-    try{await loadAll()}catch(error){console.error('Undid move but sidebar refresh failed',error);renderSidebar()}
+    renderSidebar(id);
+    if(!await putDocs([id])){live.collectionId=movedCollectionId;renderSidebar(id);toast('Could not undo the document move');return}
+    try{await loadAll();renderSidebar(id)}catch(error){console.error('Undid move but sidebar refresh failed',error);renderSidebar(id)}
   };
   toastAction(`Moved "${doc.title}" ${target?'to this collection':'out of its collection'}`,'Undo',undoMove);
   writePromise=putDocs([id]);
-  if(!await writePromise){const live=docs.find(d=>d.id===id);if(live)live.collectionId=previousCollectionId;renderSidebar();toast('Could not save the document move');return false}
-  try{await loadAll()}catch(error){console.error('Saved move but sidebar refresh failed',error);renderSidebar();toast('Move saved, but the sidebar could not refresh. Reload to verify it.')}
+  if(!await writePromise){const live=docs.find(d=>d.id===id);if(live)live.collectionId=previousCollectionId;renderSidebar(id);toast('Could not save the document move');return false}
+  try{await loadAll();renderSidebar(id)}catch(error){console.error('Saved move but sidebar refresh failed',error);renderSidebar(id);toast('Move saved, but the sidebar could not refresh. Reload to verify it.')}
   return true;
 }
 let sidebarPointerDrag=null,suppressSidebarClick=false;

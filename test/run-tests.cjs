@@ -127,10 +127,12 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
 
 test('sidebar document dragging uses pointer capture across input types and preserves external drops', async () => {
   const source = section(app, '// Move a sidebar document between collections', "$('#bulkDelete')");
-  const sidebarMarkup = section(app, 'function renderSidebar(){', '\nfunction toggleSidebarCollection');
+  const sidebarMarkup = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(sidebarMarkup, /draggable="false"/);
+  assert.match(sidebarMarkup, /scrollIntoView\(\{block:'nearest',behavior:'smooth'\}\)/);
   assert.match(css, /\.doc-entry\s*\{[^}]*user-select:\s*none/);
+  assert.match(css, /\.doc-entry\.move-confirmed\s*\{[^}]*sidebarMoveConfirmed/);
   assert.match(css, /\.doc-drag-preview\s*\{[^}]*position:\s*fixed[^}]*pointer-events:\s*none/);
   assert.match(css, /\.doc-list\.drag-over-unfiled::after\s*\{[^}]*Drop here to unfile/);
   const handlers = {}, documentHandlers = {}, flags = new Set(), messages = [], persisted = [{ id: 'doc-1', title: 'Note', content: '', collectionId: 'source' }];
@@ -149,10 +151,10 @@ test('sidebar document dragging uses pointer capture across input types and pres
     body: { appendChild: element => previews.push(element) }
   };
   const $ = selector => selector === '#docList' ? docList : null;
-  let renderCount=0;const actionMessages=[],renderCountAtWrite=[];
+  let renderCount=0;const actionMessages=[],renderCountAtWrite=[],revealedIds=[];
   const persist=async()=>{persisted.splice(0,persisted.length,...docs.map(d=>({...d})));return true};
   const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers','window','toast','renderSidebar',`${source}\nreturn handlers;`);
-  setup($, docs, async ids=>{assert.deepEqual(ids,['doc-1']);renderCountAtWrite.push(renderCount);return persist()}, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (message,_label,undoMove) => { actionMessages.push(message);undo.push(undoMove); }, expanded, document, handlers, { innerWidth: 1024, innerHeight: 768 }, message => messages.push(message), () => { renderCount++; });
+  setup($, docs, async ids=>{assert.deepEqual(ids,['doc-1']);renderCountAtWrite.push(renderCount);return persist()}, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (message,_label,undoMove) => { actionMessages.push(message);undo.push(undoMove); }, expanded, document, handlers, { innerWidth: 1024, innerHeight: 768 }, message => messages.push(message), id => { renderCount++;revealedIds.push(id); });
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
   const sourceGroup = { dataset: { dropTarget: 'source' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? sourceGroup : null };
   const row = { dataset: { draggableDoc: 'doc-1' }, innerHTML: '<span>Note</span>', classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; }, getBoundingClientRect: () => ({ left: 0, top: 80, width: 200, height: 34 }) };
@@ -177,6 +179,7 @@ test('sidebar document dragging uses pointer capture across input types and pres
   assert.equal(docs[0].collectionId, 'destination');
   assert.ok(expanded.has('destination'));
   assert.ok(renderCountAtWrite[0]>0, 'the sidebar should render the optimistic move before IndexedDB persistence');
+  assert.equal(revealedIds[0], 'doc-1', 'the newly moved row should be scrolled into view immediately');
   assert.match(actionMessages[0], /Moved "Note" to this collection/);
   await undo[0]();
   assert.equal(docs[0].collectionId, 'source', 'undo must update the reloaded document object');
@@ -216,7 +219,7 @@ test('document rename persists the editor title for active and inactive document
 
 test('sidebar collections start collapsed and expand for the active document', () => {
   assert.match(app, /expandedCollections=new Set\(\)/);
-  const sidebar = section(app, 'function renderSidebar(){', '\nfunction toggleSidebarCollection');
+  const sidebar = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');
   assert.match(sidebar, /expanded=expandedCollections\.has\(c\.id\)/);
   assert.match(sidebar, /const children=expanded\?/);
   assert.match(sidebar, /aria-expanded="\$\{expanded\}"/);

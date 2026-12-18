@@ -4,7 +4,7 @@ import { extname, relative, resolve, sep, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const rootFiles = new Set(['index.html', 'styles.css', 'app.js', 'pdf-export.js', 'site.webmanifest']);
+const rootFiles = new Set(['index.html', 'styles.css', 'revamp.css', 'app.js', 'pdf-export.js', 'site.webmanifest']);
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 const server = createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {

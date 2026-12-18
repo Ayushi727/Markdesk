@@ -201,7 +201,11 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
   text-transform:uppercase;display:flex;align-items:center;gap:7px;
 }
 .doc-group-label i{width:9px;height:9px;border-radius:3px;background:hsl(var(--dh,7) 60% 55%);flex:none}
-.doc-group-label .col-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:default}
+.doc-group-label .col-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:5px;border-radius:3px}
+.doc-group-label .col-name:hover{color:var(--ink)}
+.doc-group-label .col-name:focus-visible{color:var(--ink);outline:2px solid var(--accent);outline-offset:2px}
+.doc-group-label .col-chevron{width:10px;height:10px;transform:rotate(-90deg);transition:transform .15s var(--ease)}
+.doc-group.expanded .col-chevron{transform:rotate(0)}
 .doc-group-actions{display:flex;gap:1px;align-items:center}
 .doc-group-actions button{
   border:0;background:transparent;color:var(--ink-4);width:20px;height:20px;

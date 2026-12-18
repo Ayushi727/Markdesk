@@ -152,7 +152,7 @@ test('sidebar document dragging uses pointer capture across input types and pres
   const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers','window',`${source}\nreturn handlers;`);
   setup($, docs, async () => { persisted.splice(0,persisted.length,...docs.map(d=>({...d}))); return true; }, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (...args) => undo.push(args[2]), expanded, document, handlers, { innerWidth: 1024, innerHeight: 768 });
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
-  const row = { dataset: { draggableDoc: 'doc-1' }, innerHTML: '<span>Note</span>', classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; }, getBoundingClientRect: () => ({ width: 200, height: 34 }) };
+  const row = { dataset: { draggableDoc: 'doc-1' }, innerHTML: '<span>Note</span>', classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; }, getBoundingClientRect: () => ({ left: 0, top: 80, width: 200, height: 34 }) };
   const pointerTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : null };
   const movePointer = async (pointerType, pointerId, target, upTarget=target) => {
     pointTarget = target;
@@ -167,8 +167,8 @@ test('sidebar document dragging uses pointer capture across input types and pres
   await movePointer('mouse', 4, dropGroup, null);
   assert.equal(capturedPointer, 4, 'mouse and touchpad drags should capture the pointer');
   assert.equal(pointerDownPrevented, 1, 'mouse down should prevent text selection immediately');
-  assert.equal(previews[0].style.left, '24px', 'the drag preview should follow the pointer horizontally');
-  assert.equal(previews[0].style.top, '112px', 'the drag preview should follow the pointer vertically');
+  assert.equal(previews[0].style.left, '12px', 'the grabbed point should stay under the pointer horizontally');
+  assert.equal(previews[0].style.top, '80px', 'the grabbed point should stay under the pointer vertically');
   assert.equal(previews[0].removed, true, 'the floating preview should be removed after drop');
   assert.equal(docs[0].collectionId, 'destination');
   assert.ok(expanded.has('destination'));

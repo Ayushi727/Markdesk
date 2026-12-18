@@ -601,8 +601,8 @@ function moveSidebarDragPreview(drag,e){
     document.body.appendChild(preview);drag.preview=preview;
   }
   const rect=drag.preview.getBoundingClientRect();
-  drag.preview.style.left=`${Math.max(6,Math.min(e.clientX+12,window.innerWidth-rect.width-6))}px`;
-  drag.preview.style.top=`${Math.max(6,Math.min(e.clientY+12,window.innerHeight-rect.height-6))}px`;
+  drag.preview.style.left=`${Math.max(6,Math.min(e.clientX-drag.grabOffsetX,window.innerWidth-rect.width-6))}px`;
+  drag.preview.style.top=`${Math.max(6,Math.min(e.clientY-drag.grabOffsetY,window.innerHeight-rect.height-6))}px`;
 }
 async function finishSidebarPointerDrag(e,commit){
   const drag=sidebarPointerDrag;if(!drag||drag.pointerId!==e.pointerId)return;
@@ -622,8 +622,9 @@ $('#docList').addEventListener('pointerdown',e=>{
   if(e.target.closest('button')&&!handle)return;
   // Cancel selection at pointer-down, before the browser can interpret movement as selecting text.
   if(e.cancelable)e.preventDefault();
+  const rect=row.getBoundingClientRect();
   try{row.setPointerCapture(e.pointerId)}catch{}
-  sidebarPointerDrag={id:row.dataset.draggableDoc,row,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,active:false};
+  sidebarPointerDrag={id:row.dataset.draggableDoc,row,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,grabOffsetX:e.clientX-rect.left,grabOffsetY:e.clientY-rect.top,active:false};
 });
 document.addEventListener('pointermove',e=>{
   const drag=sidebarPointerDrag;if(!drag||drag.pointerId!==e.pointerId)return;

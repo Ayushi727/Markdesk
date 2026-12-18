@@ -150,6 +150,82 @@ test('workspace layout stays fluid and theme follows system preference safely', 
   assert.match(app, /if\(followSystemTheme\)setTheme\(e\.matches\?'dark':'light',false\)/);
 });
 
+test('collections show totals, support visible bulk selection, and preserve documents on bulk delete', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.match(html, /id="collectionCount"/);
+  assert.match(html, /id="libraryCount"/);
+  assert.match(html, /id="libraryHeadingText"/);
+  assert.match(app, /\$\('#libraryHeadingText'\)\.textContent/);
+  assert.match(app, /selectedCollections=new Set\(\)/);
+  assert.match(app, /data-select-col=/);
+  assert.match(app, /showDeleteCollectionsConfirmation\(\[\.\.\.selectedCollections\],false\)/);
+  assert.match(app, /stores\[STORE\]\.put\(\{\.\.\.d,collectionId:null,updated:now\}\)/);
+  assert.match(app, /Deleted \$\{removed\.length\} collection/);
+  assert.match(app, /toastAction\(`Deleted \$\{removed\.length\} collection/);
+});
+
+test('bulk collection deletion keeps documents and undo restores collection links', async () => {
+  const source = section(app, 'async function deleteCollections(ids){', '\nasync function deleteDocuments');
+  const collections = [{ id: 'c-1', name: 'Research' }];
+  const docs = [{ id: 'd-1', title: 'Note', content: '# Keep me', collectionId: 'c-1', updated: 1 }];
+  const selectedCollections = new Set(['c-1']);
+  const box = { classList: { add() {} } };
+  const stores = {
+    documents: { put(value) { const i = docs.findIndex(d => d.id === value.id); i < 0 ? docs.push({ ...value }) : docs.splice(i, 1, { ...value }); } },
+    collections: {
+      put(value) { const i = collections.findIndex(c => c.id === value.id); i < 0 ? collections.push({ ...value }) : collections.splice(i, 1, { ...value }); },
+      delete(id) { const i = collections.findIndex(c => c.id === id); if (i >= 0) collections.splice(i, 1); }
+    }
+  };
+  let undo;
+  const build = new Function('STORE','CSTORE','collections','docs','currentId','flushPendingSave','documentSnapshot','request','storageErrorMessage','$','selectedCollections','loadAll','activeView','renderLibrary','toastAction',`${source};return deleteCollections;`);
+  const remove = build('documents','collections',collections,docs,null,async()=>true,d=>({...d,updated:2}),async(_stores,_mode,fn)=>fn(stores),()=> 'storage error',selector=>selector==='#bulkDeleteConfirm'?box:null,selectedCollections,async()=>{},'collections',()=>{},(_message,_label,callback)=>{undo=callback});
+  await remove(['c-1']);
+  assert.equal(collections.length,0);
+  assert.equal(docs[0].collectionId,null,'documents should remain in the library, unfiled');
+  assert.equal(selectedCollections.size,0);
+  await undo();
+  assert.equal(collections[0].name,'Research');
+  assert.equal(docs[0].collectionId,'c-1','undo should restore the original collection relationship');
+});
+
+test('interactive document cards and row titles are keyboard reachable with visible focus', () => {
+  const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  assert.match(app, /class="recent-card" data-id="\$\{d\.id\}" role="button" tabindex="0"/);
+  assert.match(app, /recentGrid'\)\.addEventListener\('keydown'/);
+  assert.match(app, /data-open="\$\{d\.id\}" role="button" tabindex="0"/);
+  assert.match(app, /libraryList'\)\.addEventListener\('keydown'/);
+  assert.match(app, /class="doc-name" aria-label="Open document/);
+  assert.match(design, /\.recent-card:focus-visible/);
+  assert.match(design, /\.doc-group-actions button\{width:28px;height:28px/);
+  assert.match(design, /\.row-actions button\{min-width:28px;min-height:28px/);
+});
+
+test('text and primary actions meet WCAG AA contrast in light and dark themes', () => {
+  const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  const light = Object.fromEntries([...design.match(/:root\{([\s\S]*?)\}/)[1].matchAll(/(--[\w-]+):\s*(#[\da-f]{3,8})/gi)].map(([,key,value])=>[key,value]));
+  const dark = Object.fromEntries([...design.match(/:root\[data-theme="dark"\]\{([\s\S]*?)\}/)[1].matchAll(/(--[\w-]+):\s*(#[\da-f]{3,8})/gi)].map(([,key,value])=>[key,value]));
+  const luminance = hex => {
+    let value=hex.slice(1);if(value.length===3)value=[...value].map(ch=>ch+ch).join('');
+    const rgb=[0,2,4].map(i=>parseInt(value.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+    return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+  };
+  const contrast=(a,b)=>{const [hi,lo]=[luminance(a),luminance(b)].sort((x,y)=>y-x);return (hi+.05)/(lo+.05)};
+  for (const [name,tokens,bg] of [['light',light,light['--surface']],['dark',dark,dark['--surface']]]) {
+    for (const token of ['--ink','--ink-2','--ink-3','--ink-4','--accent']) assert.ok(contrast(tokens[token],bg)>=4.5,`${name} ${token} fails 4.5:1 against surface`);
+    assert.ok(contrast('#ffffff',tokens['--accent-strong'])>=4.5,`${name} primary button label fails 4.5:1`);
+  }
+});
+
+test('semantic danger and success surfaces adapt across light and dark themes', () => {
+  const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  assert.match(design, /--danger-surface:#fff1f0/);
+  assert.match(design, /:root\[data-theme="dark"\]\s*\{[^}]*--danger-surface:#311d22/);
+  assert.match(design, /\.inline-confirm\{background:var\(--danger-surface\)/);
+  assert.match(design, /\.popover \.pop-confirm\{background:var\(--danger-surface\)/);
+  assert.match(design, /--status-surface:#183126/);
+});
+
 test('sidebar document dragging uses pointer capture across input types and preserves external drops', async () => {
   const source = section(app, '// Move a sidebar document between collections', "$('#bulkDelete')");
   const sidebarMarkup = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');

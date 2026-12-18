@@ -10,5 +10,4 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 for (const file of entryFiles) await cp(resolve(root, file), resolve(output, file));
 await cp(resolve(root, 'assets'), resolve(output, 'assets'), { recursive: true });
-await cp(resolve(root, 'vendor'), resolve(output, 'vendor'), { recursive: true });
 console.log(`Built static MarkDesk site at ${output}`);

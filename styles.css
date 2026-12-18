@@ -165,6 +165,7 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .doc-list::-webkit-scrollbar{width:8px}
 .doc-list::-webkit-scrollbar-thumb{background:var(--ink-3);border-radius:4px}
 .doc-list::-webkit-scrollbar-track{background:var(--bg-soft)}
+.doc-list.drag-over-unfiled{background:var(--accent-soft);border-radius:var(--radius)}
 .sidebar-brand-row,.sidebar>.new-button,.sidebar>.nav-label,.sidebar>.nav-item,.sidebar>.section-row,.sidebar>.new-collection,.sidebar-bottom{flex-shrink:0}
 .doc-entry{
   height:34px;display:flex;align-items:center;gap:9px;padding:0 10px;

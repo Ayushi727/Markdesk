@@ -542,63 +542,57 @@ $('#libraryList').addEventListener('drop', async e => {
     filterLibrary();
   });
 });
-// Drag and drop for sidebar doc entries
+// Drag and drop for sidebar doc entries and collection targets.
 let sidebarDragSrcId = null;
-$('#docList').addEventListener('dragstart', e => {
-  const row = e.target.closest('[data-draggable-doc]');
-  if (!row) return;
-  sidebarDragSrcId = row.dataset.draggableDoc;
-  e.dataTransfer.setData('text/plain', sidebarDragSrcId);
-  e.dataTransfer.effectAllowed = 'move';
+const clearSidebarDropState=()=>{
+  $('#docList').classList.remove('drag-over-unfiled');
+  $('#docList').querySelectorAll('.drag-over,.drag-over-top,.drag-over-bottom').forEach(el=>el.classList.remove('drag-over','drag-over-top','drag-over-bottom'));
+};
+$('#docList').addEventListener('dragstart',e=>{
+  const row=e.target.closest('[data-draggable-doc]');if(!row)return;
+  sidebarDragSrcId=row.dataset.draggableDoc;
+  e.dataTransfer.setData('text/plain',sidebarDragSrcId);e.dataTransfer.effectAllowed='move';
   row.classList.add('dragging');
-  setTimeout(() => row.classList.remove('dragging'), 200);
 });
-$('#docList').addEventListener('dragover', e => {
+$('#docList').addEventListener('dragend',e=>{
+  e.target.closest('[data-draggable-doc]')?.classList.remove('dragging');
+  sidebarDragSrcId=null;clearSidebarDropState();
+});
+$('#docList').addEventListener('dragover',e=>{
+  e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+  const target=e.target.closest('[data-drop-target]');
+  if(!target){$('#docList').classList.add('drag-over-unfiled');return}
+  $('#docList').classList.remove('drag-over-unfiled');target.classList.add('drag-over');
+  const rect=target.getBoundingClientRect(),middle=rect.top+rect.height/2;
+  target.classList.toggle('drag-over-top',e.clientY<middle);
+  target.classList.toggle('drag-over-bottom',e.clientY>=middle);
+});
+$('#docList').addEventListener('dragleave',e=>{
+  const target=e.target.closest('[data-drop-target]');
+  if(target&&(!e.relatedTarget||!target.contains(e.relatedTarget)))target.classList.remove('drag-over','drag-over-top','drag-over-bottom');
+  if(!e.relatedTarget||!$('#docList').contains(e.relatedTarget))$('#docList').classList.remove('drag-over-unfiled');
+});
+$('#docList').addEventListener('drop',async e=>{
   e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
-  const dropTarget = e.target.closest('[data-drop-target]');
-  if (!dropTarget) return;
-  dropTarget.classList.add('drag-over');
-  const rect = dropTarget.getBoundingClientRect();
-  const middleY = rect.top + rect.height / 2;
-  if (e.clientY < middleY) {
-    dropTarget.classList.add('drag-over-top');
-    dropTarget.classList.remove('drag-over-bottom');
-  } else {
-    dropTarget.classList.add('drag-over-bottom');
-    dropTarget.classList.remove('drag-over-top');
-  }
-});
-$('#docList').addEventListener('dragleave', e => {
-  const dropTarget = e.target.closest('[data-drop-target]');
-  if (dropTarget) {
-    dropTarget.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
-  }
-});
-$('#docList').addEventListener('drop', async e => {
-  e.preventDefault();
-  const dropTarget = e.target.closest('[data-drop-target]');
-  if (!dropTarget) return;
-  const targetColId = dropTarget.dataset.dropTarget;
-  const draggedId = sidebarDragSrcId || e.dataTransfer.getData('text/plain');
-  sidebarDragSrcId = null;
-  dropTarget.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
-  if (!draggedId) return;
-  const doc = docs.find(d => d.id === draggedId);
-  if (!doc) return;
-  const prevColId = doc.collectionId;
-  if (doc.collectionId !== targetColId) {
-    doc.collectionId = targetColId;
-    if(!await putDocs([doc.id])){doc.collectionId=prevColId;return;}
+  const target=e.target.closest('[data-drop-target]');
+  const targetColId=target?.dataset.dropTarget||null;
+  const draggedId=sidebarDragSrcId||e.dataTransfer.getData('text/plain');
+  sidebarDragSrcId=null;clearSidebarDropState();
+  if(!draggedId)return;
+  const doc=docs.find(d=>d.id===draggedId);if(!doc)return;
+  const previousCollectionId=doc.collectionId||null;
+  if(previousCollectionId===targetColId)return;
+  doc.collectionId=targetColId;
+  if(!await putDocs([doc.id])){doc.collectionId=previousCollectionId;return}
+  if(targetColId)expandedCollections.add(targetColId);
+  await loadAll();
+  toastAction(`Moved "${doc.title}" ${targetColId?'to this collection':'out of its collection'}`,'Undo',async()=>{
+    const live=docs.find(d=>d.id===draggedId);if(!live)return;
+    const movedCollectionId=live.collectionId||null;live.collectionId=previousCollectionId;
+    if(!await putDocs([live.id])){live.collectionId=movedCollectionId;return}
+    if(previousCollectionId)expandedCollections.add(previousCollectionId);
     await loadAll();
-    renderSidebar();
-    toastAction(`Moved "${doc.title}" to this collection`, 'Undo', async () => {
-      doc.collectionId = prevColId;
-      if(!await putDocs([doc.id])){doc.collectionId=targetColId;return;}
-      await loadAll();
-      renderSidebar();
-    });
-  }
+  });
 });
 $('#bulkDelete').onclick=()=>showDeleteConfirmation([...selected],false);
 $('#clearAllDocs').onclick=()=>showDeleteConfirmation(docs.map(d=>d.id),true);

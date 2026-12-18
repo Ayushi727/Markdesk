@@ -640,6 +640,7 @@ test('HTML metadata does not hard-code localhost and resolves the live origin', 
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.doesNotMatch(html, /http:\/\/127\.0\.0\.1:4173/);
   assert.match(html, /new URL\('\.\/', location\.href\)/);
+  assert.match(html, /<base href="\/">/,'short-link routes should resolve app assets from the site root');
   assert.match(html, /og:image/);
 });
 

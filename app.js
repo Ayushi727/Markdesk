@@ -85,7 +85,7 @@ function smartDefaultCollectionName(source='New collection'){const clean=(source
 function suggestedCollectionName(){if(currentId){const d=docs.find(x=>x.id===currentId);if(d)return smartDefaultCollectionName(d.title)}return ''}
 function renderSidebar(){
   const list=$('#docList');
-  const entry=d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="doc-entry ${d.id===currentId?'current':''}" data-id="${d.id}" draggable="true" data-draggable-doc="${d.id}" style="--dh:${c?colHue(c):0}"><button type="button" class="doc-drag-handle" data-doc-drag-handle aria-label="Drag ${esc(d.title)} to a collection" title="Drag to move"><svg class="ico"><use href="#i-grip"/></svg></button><i class="doc-dot${c?'':' no-col'}"></i><span class="doc-name">${esc(d.title)}</span>${c?'':'<button class="doc-file" data-doc-file="'+d.id+'" title="File under a collection" aria-label="File under a collection"><svg class="ico"><use href="#i-folder"/></svg></button>'}<button class="doc-more" data-doc-menu="${d.id}" aria-label="Options for ${esc(d.title)}" title="Document options"><svg class="ico"><use href="#i-dots"/></svg></button></div>`};
+  const entry=d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="doc-entry ${d.id===currentId?'current':''}" data-id="${d.id}" draggable="false" data-draggable-doc="${d.id}" style="--dh:${c?colHue(c):0}"><button type="button" class="doc-drag-handle" data-doc-drag-handle aria-label="Drag ${esc(d.title)} to a collection" title="Drag to move"><svg class="ico"><use href="#i-grip"/></svg></button><i class="doc-dot${c?'':' no-col'}"></i><span class="doc-name">${esc(d.title)}</span>${c?'':'<button class="doc-file" data-doc-file="'+d.id+'" title="File under a collection" aria-label="File under a collection"><svg class="ico"><use href="#i-folder"/></svg></button>'}<button class="doc-more" data-doc-menu="${d.id}" aria-label="Options for ${esc(d.title)}" title="Document options"><svg class="ico"><use href="#i-dots"/></svg></button></div>`};
   let html='';
   for(const c of collections){
     const group=docs.filter(d=>d.collectionId===c.id),expanded=expandedCollections.has(c.id);
@@ -599,24 +599,15 @@ async function finishSidebarPointerDrag(e,commit){
   const target=sidebarDropTargetAt(e.clientX,e.clientY);
   if(target)await moveSidebarDocument(drag.id,target.id);
 }
-// Use native HTML dragging for mouse/pen input; it avoids text selection and provides a reliable drag image.
-$('#docList').addEventListener('dragstart',e=>{
-  const row=e.target.closest('[data-draggable-doc]');if(!row)return;
-  if(e.target.closest('button')&&!e.target.closest('[data-doc-drag-handle]')){e.preventDefault();return}
-  e.dataTransfer.setData('text/plain',row.dataset.draggableDoc);
-  e.dataTransfer.effectAllowed='move';
-  row.classList.add('dragging');
-});
-$('#docList').addEventListener('dragend',e=>{
-  e.target.closest('[data-draggable-doc]')?.classList.remove('dragging');
-  clearSidebarDropState();
-});
+// Use Pointer Events for mouse, pen, and touch so touchpads do not depend on native HTML drag.
 $('#docList').addEventListener('pointerdown',e=>{
   const row=e.target.closest('[data-draggable-doc]'),handle=e.target.closest('[data-doc-drag-handle]');
-  if(!row||e.pointerType!=='touch'||!handle||e.isPrimary===false)return;
+  if(!row||(e.pointerType==='mouse'&&e.button!==0)||e.isPrimary===false)return;
+  if(e.pointerType==='touch'&&!handle)return;
   if(e.target.closest('button')&&!handle)return;
-  // Prevent the browser from starting a text selection before the pointer crosses the drag threshold.
+  // Cancel selection at pointer-down, before the browser can interpret movement as selecting text.
   if(e.cancelable)e.preventDefault();
+  try{row.setPointerCapture(e.pointerId)}catch{}
   sidebarPointerDrag={id:row.dataset.draggableDoc,row,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,active:false};
 });
 document.addEventListener('pointermove',e=>{

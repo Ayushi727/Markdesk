@@ -491,8 +491,9 @@ test('sidebar Move to branches out to a selectable submenu on hover and supports
   assert.match(options.html, /New collection/);
   assert.match(options.html, /Create & move/);
   assert.match(options.html, /value="New collection 1"/);
-  assert.match(menuSource, /collectionMoveOptions\(ids\)/);
-  assert.match(menuSource, /moveDocumentsToCollection\(ids,destination\.dataset\.setCol\|\|null\)/);
+  assert.match(menuSource, /aria-haspopup="true"/);
+  assert.match(menuSource, /openMoveToSubmenu\(moveButton,ids\)/);
+  assert.doesNotMatch(menuSource, /collectionMoveOptions|data-set-col|quickColBtn/);
   assert.match(submenuSource, /positionMoveToPopover\(pop,trigger\)/);
   assert.match(submenuSource, /pop\.onpointerenter/);
   assert.match(submenuSource, /pop\.onfocusout/);
@@ -518,7 +519,8 @@ test('Move to files an unfiled single document through the same persisted path a
     'documents', () => actions.push({ type: 'render' })
   );
   assert.match(submenu, /moveDocumentsToCollection\(ids,destination\.dataset\.setCol\|\|null\)/);
-  assert.match(moveMenu, /targets\.length===1\?'MOVE TO'/);
+  assert.match(moveMenu, /MOVE \$\{targets\.length\} DOCUMENT/);
+  assert.doesNotMatch(moveMenu, /collectionMoveOptions|data-set-col/);
   assert.doesNotMatch(app, /data-doc-file|data-file-col|File under…/);
   assert.equal(await move(['d1'], 'c1'), true);
   assert.equal(doc.collectionId, 'c1');

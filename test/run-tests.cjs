@@ -235,6 +235,25 @@ test('bulk collection deletion keeps documents and undo restores collection link
   assert.equal(docs[0].collectionId,'c-1','undo should restore the original collection relationship');
 });
 
+test('sidebar collection delete icon confirms deletion and keeps its documents unfiled', async () => {
+  const sidebar = section(app, 'function renderSidebar(revealDocumentId=null){', '\nfunction toggleSidebarCollection');
+  const confirmation = section(app, 'function showSidebarCollectionDeleteConfirmation(id,trigger){', '\nasync function deleteCollections');
+  const clickHandler = section(app, "$('#docList').addEventListener('click'", "$('#docList').addEventListener('keydown'");
+  assert.match(sidebar, /data-col-delete="\$\{c\.id\}"/);
+  assert.match(clickHandler, /showSidebarCollectionDeleteConfirmation\(deleteCol\.dataset\.colDelete,deleteCol\)/);
+  const elements = new Map(['#genericPopover','#cancelSidebarCollectionDelete','#confirmSidebarCollectionDelete'].map(id => [id,{ onclick: null }]));
+  const calls = [];
+  const confirm = new Function('collections','docs','openPopover','$','esc','closePopover','deleteCollections', `${confirmation};return showSidebarCollectionDeleteConfirmation;`)(
+    [{id:'c1',name:'Research'}], [{id:'d1',collectionId:'c1'}],
+    (_trigger,html) => calls.push({html}), selector => elements.get(selector), String,
+    () => calls.push({closed:true}), async ids => calls.push({deleted:ids})
+  );
+  confirm('c1',{});
+  assert.match(calls[0].html,/document will stay in your library, unfiled/);
+  await elements.get('#confirmSidebarCollectionDelete').onclick();
+  assert.deepEqual(calls.find(call=>call.deleted)?.deleted,['c1']);
+});
+
 test('interactive document cards and row titles are keyboard reachable with visible focus', () => {
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -380,7 +399,7 @@ test('document rename persists the editor title for active and inactive document
 
 test('sidebar collections start collapsed and expand for the active document', () => {
   assert.match(app, /expandedCollections=new Set\(\)/);
-  const sidebar = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');
+  const sidebar = section(app, 'function renderSidebar(revealDocumentId=null){', '\nfunction toggleSidebarCollection');
   assert.match(sidebar, /expanded=expandedCollections\.has\(c\.id\)/);
   assert.match(sidebar, /const children=expanded\?/);
   assert.match(sidebar, /aria-expanded="\$\{expanded\}"/);
@@ -522,11 +541,12 @@ test('editor action buttons align in a stable three-column grid on narrow screen
   assert.match(design,/\.heading-actions>\.doc-menu-btn\{grid-column:3;grid-row:2/);
 });
 
-test('documents and collections have one selection-based delete path without duplicate row or sidebar delete controls', () => {
-  const sidebar = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');
+test('collection sidebar delete icon is singular and preserves the selection-based document delete path', () => {
+  const sidebar = section(app, 'function renderSidebar(revealDocumentId=null){', '\nfunction toggleSidebarCollection');
   const libraryRows = section(app, 'function filterLibrary(){', '\nfunction format');
   const collectionsMarkup = section(app, "$('#libraryList').innerHTML=visible.map(c=>", '\n    updateSelectionStatus();');
-  assert.doesNotMatch(sidebar, /deleteDoc|data-col-del/);
+  assert.equal((sidebar.match(/data-col-delete=/g)||[]).length,1);
+  assert.doesNotMatch(sidebar, /data-delete-doc|data-doc-delete/);
   assert.doesNotMatch(libraryRows, /data-delete=/);
   assert.doesNotMatch(collectionsMarkup, /data-delete-col=/);
   assert.doesNotMatch(indexHtml, /id="clearAllDocs"|id="clearAllCollections"/);

@@ -769,7 +769,9 @@ test('HTML metadata does not hard-code localhost and resolves the live origin', 
   assert.doesNotMatch(html, /http:\/\/127\.0\.0\.1:4173/);
   assert.match(html, /new URL\('\.\/', location\.href\)/);
   assert.match(html, /<base href="\/">/,'short-link routes should resolve app assets from the site root');
-  assert.match(html, /Turn rough material<br><em>into ready-to-use Markdown/);
+  assert.match(html, /Make space for<br><em>your next good idea/);
+  assert.match(html, /class="workspace-spotlight" aria-label="MarkDesk workspace overview"/);
+  assert.match(html, /id="captureHeading">Bring in your rough draft/);
   assert.match(html, /Creating a share link uploads a read-only snapshot/);
   assert.match(html, /anyone with the link/);
   assert.doesNotMatch(html, /documents never leave your device|No cloud/);

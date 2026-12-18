@@ -86,7 +86,7 @@
     }
   </style>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="revamp.css">
+  <link rel="stylesheet" href="revamp.css?v=workspace-redesign-v2">
   <script>(function(){try{const saved=localStorage.getItem('markdesk-theme');if(saved==='dark'||(saved!=='light'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','dark')}catch(e){if(window.matchMedia?.('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark')}})();</script>
 </head>
 <body>
@@ -155,12 +155,31 @@
     <header class="topbar"><button class="icon-button menu-toggle" id="menuToggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg class="ico"><use href="#i-menu"/></svg></button><button class="icon-button journey-back hidden" id="journeyBack" type="button" aria-label="Back" title="Back"><svg class="ico"><use href="#i-chevron-left"/></svg></button><div class="breadcrumbs"><button class="crumb-home" id="backHome">Workspace</button><span class="crumb-sep">/</span><b id="crumbTitle">Capture</b><span id="saveState" class="save-state"><i></i></span></div><div class="top-actions"><span class="local-status"><i></i> On this device</span><button class="icon-button" id="searchOpen" title="Search documents (/)" aria-label="Search documents"><svg class="ico"><use href="#i-search"/></svg></button><button class="theme-toggle icon-button" id="themeToggle" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false"><svg class="ico ico-moon"><use href="#i-moon"/></svg><svg class="ico ico-sun"><use href="#i-sun"/></svg></button></div></header>
     <section class="content" id="content">
       <div class="welcome" id="welcome">
-        <div class="welcome-ambient" aria-hidden="true"><canvas id="welcomeScene" aria-hidden="true"></canvas><span class="ambient-fallback"></span></div>
-        <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>A CLEARER PLACE FOR YOUR IDEAS</div>
-        <h1>Turn rough material<br><em>into ready-to-use Markdown.</em></h1>
-        <p>Paste notes, copied web pages, tables, or files. Get clean, editable Markdown with a live preview—then organize, export, or share a read-only snapshot. Your library stays on this device unless you choose to share.</p>
-        <div class="capture-box" id="dropZone"><textarea id="captureInput" placeholder="Paste notes, copied web content, a table, or Markdown to clean up…" aria-label="Paste content to capture"></textarea><div class="capture-bottom"><span>Use Ctrl/⌘ + V to paste <span class="capture-or">·</span> or drop a file</span><button class="button primary" id="startEditing">Clean up & open <svg class="ico"><use href="#i-share"/></svg></button></div></div>
-        <div class="quick-row"><button class="quick-action" id="sampleBtn"><span class="quick-icon"><svg class="ico"><use href="#i-wand"/></svg></span><span><b>Open a worked example</b><small>Explore the editor and preview</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importAction"><span class="quick-icon"><svg class="ico"><use href="#i-upload"/></svg></span><span><b>Import files</b><small>Turn one or more files into Markdown</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importUrlAction"><span class="quick-icon"><svg class="ico"><use href="#i-link"/></svg></span><span><b>Import from URL</b><small>Use a direct-download link</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="mergeAction"><span class="quick-icon"><svg class="ico"><use href="#i-copy"/></svg></span><span><b>Combine documents</b><small>Join drafts without losing the originals</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button></div>
+        <div class="welcome-hero">
+          <div class="welcome-copy">
+            <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>YOUR PERSONAL MARKDOWN STUDIO</div>
+            <h1>Make space for<br><em>your next good idea.</em></h1>
+            <p>Turn rough notes, copied pages, and source files into clean Markdown. Write, shape, and export from one calm workspace—your library stays on this device.</p>
+            <div class="welcome-trust"><span class="trust-lock"><svg class="ico"><use href="#i-lock"/></svg></span><span><b>Private by default</b><small>Your work stays in this browser until you choose to share.</small></span></div>
+          </div>
+          <aside class="workspace-spotlight" aria-label="MarkDesk workspace overview">
+            <div class="welcome-ambient" aria-hidden="true"><canvas id="welcomeScene" aria-hidden="true"></canvas><span class="ambient-fallback"></span></div>
+            <div class="spotlight-top"><span>MARKDESK <i>/</i> STUDIO</span><span class="spotlight-status"><i></i> ON THIS DEVICE</span></div>
+            <div class="spotlight-art" aria-hidden="true">
+              <div class="spotlight-orbit orbit-a"></div><div class="spotlight-orbit orbit-b"></div>
+              <div class="spotlight-sheet"><span class="sheet-kicker">FIELD NOTES <i>01</i></span><b>Ideas in progress</b><span class="sheet-rule rule-long"></span><span class="sheet-rule rule-mid"></span><span class="sheet-rule rule-short"></span><span class="sheet-highlight">A little structure goes a long way.</span><span class="sheet-rule rule-mid"></span></div>
+              <span class="float-chip chip-capture"><svg class="ico"><use href="#i-wand"/></svg> Capture</span>
+              <span class="float-chip chip-export"><svg class="ico"><use href="#i-share"/></svg> Export</span>
+              <span class="spotlight-star star-one">✳</span><span class="spotlight-star star-two">✦</span>
+            </div>
+            <div class="spotlight-bottom"><span><b>From rough to ready.</b><small>A focused home for everything you’re shaping.</small></span><span class="spotlight-step">01 <i>—</i> 03</span></div>
+          </aside>
+        </div>
+        <section class="capture-section" aria-labelledby="captureHeading">
+          <div class="capture-heading"><div><span class="section-kicker">01 <i>/</i> START HERE</span><h2 id="captureHeading">Bring in your rough draft</h2></div><span class="capture-hint"><i></i> Paste, type, or drop a file</span></div>
+          <div class="capture-box" id="dropZone"><textarea id="captureInput" placeholder="Paste notes, copied web content, a table, or Markdown to clean up…" aria-label="Paste content to capture"></textarea><div class="capture-bottom"><span>Use Ctrl/⌘ + V to paste <span class="capture-or">·</span> or drop a file</span><button class="button primary" id="startEditing">Clean up &amp; open <svg class="ico"><use href="#i-arrow-right"/></svg></button></div></div>
+        </section>
+        <div class="quick-row"><button class="quick-action" id="sampleBtn"><span class="quick-icon"><svg class="ico"><use href="#i-wand"/></svg></span><span><b>Open a worked example</b><small>Explore the editor and preview</small></span><span class="arrow"><svg class="ico"><use href="#i-arrow-right"/></svg></span></button><button class="quick-action" id="importAction"><span class="quick-icon"><svg class="ico"><use href="#i-upload"/></svg></span><span><b>Import files</b><small>Turn one or more files into Markdown</small></span><span class="arrow"><svg class="ico"><use href="#i-arrow-right"/></svg></span></button><button class="quick-action" id="importUrlAction"><span class="quick-icon"><svg class="ico"><use href="#i-link"/></svg></span><span><b>Import from URL</b><small>Use a direct-download link</small></span><span class="arrow"><svg class="ico"><use href="#i-arrow-right"/></svg></span></button><button class="quick-action" id="mergeAction"><span class="quick-icon"><svg class="ico"><use href="#i-copy"/></svg></span><span><b>Combine documents</b><small>Join drafts without losing the originals</small></span><span class="arrow"><svg class="ico"><use href="#i-arrow-right"/></svg></span></button></div>
         <div class="recent-heading"><span>Pick up where you left off <span id="recentCount" class="recent-count">0</span></span><button id="seeAll">See all <svg class="ico"><use href="#i-arrow-right"/></svg></button></div>
         <div class="recent-grid" id="recentGrid"></div>
       </div>

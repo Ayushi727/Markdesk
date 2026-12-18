@@ -191,6 +191,13 @@ test('bulk collection deletion keeps documents and undo restores collection link
 
 test('interactive document cards and row titles are keyboard reachable with visible focus', () => {
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const documentMenu = section(app, 'function showDocMenu(', '\nfunction chooseCollection');
+  assert.match(html, /id="genericPopover" role="group" aria-label="Actions" aria-hidden="true"/);
+  assert.match(app, /requestAnimationFrame\(\(\)=>pop\.querySelector\(.*?\?\.focus\(\)\)/);
+  assert.match(app, /function closePopover\(restoreFocus=true\)/);
+  assert.match(documentMenu, /\$\('#cancelDocDelete'\)\.focus\(\)/);
+  assert.match(documentMenu, /\$\('#deleteDoc'\)\.focus\(\)/);
   assert.match(app, /class="recent-card" data-id="\$\{d\.id\}" role="button" tabindex="0"/);
   assert.match(app, /recentGrid'\)\.addEventListener\('keydown'/);
   assert.match(app, /data-open="\$\{d\.id\}" role="button" tabindex="0"/);
@@ -218,6 +225,13 @@ test('text and primary actions meet WCAG AA contrast in light and dark themes', 
 });
 
 test('semantic danger and success surfaces adapt across light and dark themes', () => {
+  const core = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const confirm = section(core, '.popover .pop-confirm{', '.popover .pop-confirm:not(.hidden)');
+  assert.match(confirm, /background:var\(--err-soft\);[\s\S]*color:var\(--err\)/);
+  assert.doesNotMatch(confirm, /#fee2e2|#7f1d1d/i);
+  assert.match(core, /\.popover \.pop-confirm \.button\.subtle\{background:var\(--surface\)/);
+  assert.match(core, /\.popover \.pop-confirm \.button\.danger\{background:var\(--err-strong\)/);
+  assert.match(core, /\.status-pill\{[^}]*color:var\(--ok-text\)[^}]*background:var\(--ok-soft\)/);
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   assert.match(design, /--danger-surface:#fff1f0/);
   assert.match(design, /:root\[data-theme="dark"\]\s*\{[^}]*--danger-surface:#311d22/);

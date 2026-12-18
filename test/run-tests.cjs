@@ -125,13 +125,61 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
-test('sidebar drag-and-drop moves between collections, expands destination, and supports unfiling', () => {
-  const source = section(app, '// Drag and drop for sidebar doc entries', "$('#bulkDelete')");
-  assert.match(source, /targetColId=target\?\.dataset\.dropTarget\|\|null/);
-  assert.match(source, /if\(targetColId\)expandedCollections\.add\(targetColId\)/);
-  assert.match(source, /const live=docs\.find\(d=>d\.id===draggedId\)/);
-  assert.match(source, /addEventListener\('dragend'/);
-  assert.match(source, /drag-over-unfiled/);
+test('sidebar pointer dragging moves between collections, expands destinations, and supports undo/unfiling', async () => {
+  const source = section(app, '// Move a sidebar document between collections', "$('#bulkDelete')");
+  const handlers = {}, documentHandlers = {}, flags = new Set(), persisted = [{ id: 'doc-1', title: 'Note', content: '', collectionId: 'source' }];
+  const docs = persisted.map(d => ({ ...d })), expanded = new Set(), undo = [];
+  let pointTarget;
+  const docList = {
+    classList: { add: x => flags.add(x), remove: (...xs) => xs.forEach(x => flags.delete(x)) },
+    querySelectorAll: () => [], contains: el => el === dropGroup || el === docList, closest: () => null,
+    getBoundingClientRect: () => ({ top: 0, bottom: 500 }), scrollTop: 0,
+    addEventListener: (name, fn) => { handlers[name] = fn; }
+  };
+  const document = { addEventListener: (name, fn) => { documentHandlers[name] = fn; }, elementFromPoint: () => pointTarget };
+  const $ = selector => selector === '#docList' ? docList : null;
+  const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers',`${source}\nreturn handlers;`);
+  const registered = setup($, docs, async () => { persisted.splice(0,persisted.length,...docs.map(d=>({...d}))); return true; }, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (...args) => undo.push(args[2]), expanded, document, handlers);
+  const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
+  const row = { dataset: { draggableDoc: 'doc-1' }, classList: { add() {}, remove() {} } };
+  const pointerTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : null };
+  const start = () => handlers.pointerdown({ target: pointerTarget, button: 0, isPrimary: true, pointerType: 'mouse', pointerId: 4, clientX: 0, clientY: 100 });
+  const move = () => documentHandlers.pointermove({ pointerId: 4, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
+  pointTarget = dropGroup;
+  start();move();await documentHandlers.pointerup({ pointerId: 4, clientX: 12, clientY: 100 });
+  assert.equal(docs[0].collectionId, 'destination');
+  assert.ok(expanded.has('destination'));
+  await undo[0]();
+  assert.equal(docs[0].collectionId, 'source', 'undo must update the reloaded document object');
+
+  pointTarget = docList;
+  start();move();await documentHandlers.pointerup({ pointerId: 4, clientX: 12, clientY: 100 });
+  assert.equal(docs[0].collectionId, null, 'dropping outside a collection should unfile the document');
+
+  const touchHandle = {}, touchTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : selector==='[data-doc-drag-handle]'||selector==='button' ? touchHandle : null };
+  pointTarget = dropGroup;
+  handlers.pointerdown({ target: touchTarget, button: 0, isPrimary: true, pointerType: 'touch', pointerId: 5, clientX: 0, clientY: 100 });
+  documentHandlers.pointermove({ pointerId: 5, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
+  await documentHandlers.pointerup({ pointerId: 5, clientX: 12, clientY: 100 });
+  assert.equal(docs[0].collectionId, 'destination', 'touch drag handle should move a document too');
+});
+
+test('document rename persists the editor title for active and inactive documents', async () => {
+  const source = section(app, 'async function renameDocument(id,value){', '\nfunction showDocMenu');
+  const run = new Function('STORE','$','docs','currentId','sharedView','markEdit','flushPendingSave','request','loadAll','toast','storageErrorMessage',`${source}\nreturn renameDocument;`);
+  const activeDoc = { id: 'active', title: 'Before', content: 'edited' }, activeFields = { '#docTitle': { value: '' }, '#crumbTitle': { textContent: '' } };
+  let marked = 0, activeFlush = 0;
+  const renameActive = run('documents', selector => activeFields[selector], [activeDoc], 'active', false, () => { marked++; }, async id => { activeFlush++; assert.equal(id,'active'); return true; }, async () => { throw Error('active rename should flush the editor'); }, async () => {}, () => {}, () => 'storage error');
+  assert.equal(await renameActive('active','  Updated title  '), true);
+  assert.equal(activeFields['#docTitle'].value, 'Updated title');
+  assert.equal(activeFields['#crumbTitle'].textContent, 'Updated title');
+  assert.equal(marked, 1);
+  assert.equal(activeFlush, 1);
+
+  const inactiveDoc = { id: 'inactive', title: 'Before', content: 'kept' }, stored = [];
+  const renameInactive = run('documents', () => ({}), [inactiveDoc], null, false, () => {}, async () => true, async (_store,_mode,fn) => fn({ put: value => stored.push(value) }), async () => {}, () => {}, () => 'storage error');
+  assert.equal(await renameInactive('inactive','Renamed'), true);
+  assert.equal(stored[0].title, 'Renamed');
 });
 
 test('sidebar collections start collapsed and expand for the active document', () => {

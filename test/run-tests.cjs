@@ -10,6 +10,7 @@ const test = require('node:test');
 const root = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const pdf = fs.readFileSync(path.join(root, 'pdf-export.js'), 'utf8');
+const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const quietConsole = { error() {} };
 
 function section(source, start, end) {
@@ -203,7 +204,7 @@ test('collections show totals, support visible bulk selection, and preserve docu
   assert.match(app, /\$\('#libraryHeadingText'\)\.textContent/);
   assert.match(app, /selectedCollections=new Set\(\)/);
   assert.match(app, /data-select-col=/);
-  assert.match(app, /showDeleteCollectionsConfirmation\(\[\.\.\.selectedCollections\],false\)/);
+  assert.match(app, /showDeleteCollectionsConfirmation\(\[\.\.\.selectedCollections\]\)/);
   assert.match(app, /stores\[STORE\]\.put\(\{\.\.\.d,collectionId:null,updated:now\}\)/);
   assert.match(app, /Deleted \$\{removed\.length\} collection/);
   assert.match(app, /toastAction\(`Deleted \$\{removed\.length\} collection/);
@@ -241,8 +242,8 @@ test('interactive document cards and row titles are keyboard reachable with visi
   assert.match(html, /id="genericPopover" role="group" aria-label="Actions" aria-hidden="true"/);
   assert.match(app, /requestAnimationFrame\(\(\)=>pop\.querySelector\(.*?\?\.focus\(\)\)/);
   assert.match(app, /function closePopover\(restoreFocus=true\)/);
-  assert.match(documentMenu, /\$\('#cancelDocDelete'\)\.focus\(\)/);
-  assert.match(documentMenu, /\$\('#deleteDoc'\)\.focus\(\)/);
+  assert.match(documentMenu, /moveDocCollection/);
+  assert.doesNotMatch(documentMenu, /deleteDoc/);
   assert.match(app, /class="recent-card" data-id="\$\{d\.id\}" role="button" tabindex="0"/);
   assert.match(app, /recentGrid'\)\.addEventListener\('keydown'/);
   assert.match(app, /data-open="\$\{d\.id\}" role="button" tabindex="0"/);
@@ -419,16 +420,20 @@ test('new document creation writes before opening and reports storage failure', 
   assert.ok(broken.messages.some(message => message.includes('quota')));
 });
 
-test('simple merge concatenates document bodies only, without title headings or extra workflow steps', async () => {
+test('simple merge concatenates document bodies only, then asks whether to keep or discard originals', async () => {
   const builderSource = section(app, 'function buildMergedOutput(', '\nfunction mergeRowsHTML');
   const build = new Function(`${builderSource}\nreturn buildMergedOutput;`)();
   assert.equal(build(['  Body one  ', 'Body two']), 'Body one\n\nBody two');
   const merge = section(app, 'function mergeDialog(ids){', '\nfunction zipStore');
-  assert.match(merge, /Combine selected/);
-  assert.match(merge, /combineDocuments\(picked\)/);
-  assert.doesNotMatch(merge, /preview|table of contents|discard originals|common heading/i);
-  const combine = section(app, 'async function combineDocuments(ids){', '\nfunction mergeDialog');
-  assert.match(combine, /buildMergedOutput\(chosen\.map\(d=>d\.content\)\)/);
+  assert.match(merge, /Continue/);
+  assert.match(merge, /confirmMergeOriginals\(picked\)/);
+  assert.doesNotMatch(merge, /preview|table of contents|common heading/i);
+  const combine = section(app, 'async function combineDocuments(ids,discard=false){', '\nfunction confirmMergeOriginals');
+  assert.match(combine, /buildMergedOutput\(docs\.filter\(d=>picked\.includes\(d\.id\)\)\.map\(d=>d\.content\)\)/);
+  const choice=section(app,'function confirmMergeOriginals(ids){','\nfunction mergeDialog');
+  assert.match(choice,/Keep originals/);
+  assert.match(choice,/Discard originals/);
+  assert.match(choice,/combineDocuments\(ids,true\)/);
   const documents=[{id:'a',content:'Alpha body',title:'Alpha filename'},{id:'b',content:'Beta body',title:'Beta filename'}],created=[];
   const run=new Function('docs','currentId','sharedView','flushPendingSave','buildMergedOutput','createDocument','toast',`${combine};return combineDocuments;`)(documents,null,false,async()=>true,build,async(content,title)=>{created.push({content,title});return 'combined'},()=>{});
   await run(['b','a']);
@@ -446,14 +451,29 @@ test('document titles are used as export filenames, not injected into export con
   assert.doesNotMatch(importSource, /## \$\{x\.title\}/);
 });
 
-test('quick create works from nested clicks for one and multiple documents; sidebar menu has no Move to action', () => {
+test('Quick create is editable and nested clicks work for one/multiple docs; sidebar has Move to but no Delete', () => {
   const chooser = section(app, 'function chooseCollection(id,trigger){', '\nasync function createCollectionAndFile');
   const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
   const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
+  const quick = section(app, 'function nextCollectionName(){', '\nfunction renderRecent');
   assert.match(chooser, /e\.target\.closest\('#quickColBtn'\)/);
   assert.match(bulk, /e\.target\.closest\('#bulkMakeCollection'\)/);
-  assert.match(bulk, /createCollectionAndFile\(ids,name\)/);
-  assert.doesNotMatch(sidebarMenu, /Move to|moveDocCollection/);
+  assert.match(bulk, /quickCreateCollection\(ids,anchor\)/);
+  assert.match(quick, /value=\\"\$\{esc\(suggested\)\}\\"/);
+  assert.match(quick, /input\.value\.trim\(\)\|\|suggested/);
+  assert.match(quick, /new collection \$\{n\}/);
+  assert.match(sidebarMenu, /Move to/);
+  assert.match(sidebarMenu, /moveDocCollection/);
+  assert.doesNotMatch(sidebarMenu, /deleteDoc/);
+});
+
+test('Quick create suggests the next unused collection number and allows custom naming before creation', () => {
+  const source=section(app,'function nextCollectionName(){','\nfunction quickCreateCollection');
+  const next=new Function('collections',`${source};return nextCollectionName;`);
+  assert.equal(next([])(),'New collection 1');
+  assert.equal(next([{name:'New collection 1'},{name:'New collection 2'}])(),'New collection 3');
+  assert.match(app,/input\.value\.trim\(\)\|\|suggested/);
+  assert.match(app,/id=\\"quickColInput\\"/);
 });
 
 test('Quick create atomically creates a collection and files one or many documents without altering their content', async () => {
@@ -469,11 +489,22 @@ test('Quick create atomically creates a collection and files one or many documen
   assert.equal(typeof messages[0].undo,'function');
 });
 
-test('collection deletion has one per-collection button, in the collection library rather than duplicated in sidebar', () => {
+test('editor action buttons align in a stable three-column grid on narrow screens', () => {
+  const design=fs.readFileSync(path.join(root,'revamp.css'),'utf8');
+  assert.match(design,/@media\(max-width:700px\)\{\s*\.heading-actions\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(design,/\.heading-actions>\.doc-menu-btn\{grid-column:3;grid-row:2/);
+});
+
+test('documents and collections have one selection-based delete path without duplicate row or sidebar delete controls', () => {
   const sidebar = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');
-  assert.doesNotMatch(sidebar, /data-col-del/);
-  assert.match(app, /data-delete-col="\$\{c\.id\}"/);
-  assert.match(app, /data-col-delete-yes/);
+  const libraryRows = section(app, 'function filterLibrary(){', '\nfunction format');
+  const collectionsMarkup = section(app, "$('#libraryList').innerHTML=visible.map(c=>", '\n    updateSelectionStatus();');
+  assert.doesNotMatch(sidebar, /deleteDoc|data-col-del/);
+  assert.doesNotMatch(libraryRows, /data-delete=/);
+  assert.doesNotMatch(collectionsMarkup, /data-delete-col=/);
+  assert.doesNotMatch(indexHtml, /id="clearAllDocs"|id="clearAllCollections"/);
+  assert.match(app, /\$\('#bulkDelete'\)\.onclick=\(\)=>activeView==='collections'\?/);
+  assert.match(app, /function showDeleteCollectionsConfirmation\(ids\)/);
 });
 
 test('CSV cells neutralize formula-leading values and quote safely', () => {

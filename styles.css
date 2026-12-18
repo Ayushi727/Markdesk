@@ -27,7 +27,7 @@
   --err:#B91C1C;
   --err-strong:#B91C1C;
   --err-soft:#FEE2E2;
-  --serif:'DM Sans',-apple-system,sans-serif;
+  --serif:'Fraunces','DM Sans',-apple-system,sans-serif;
   --sans:'DM Sans',-apple-system,sans-serif;
   --mono:'DM Mono',ui-monospace,SFMono-Regular,monospace;
   --shadow-sm:0 1px 3px rgba(16,16,20,.05),0 2px 6px rgba(16,16,20,.04);

@@ -9,6 +9,7 @@
     "test": "node --test test/run-tests.cjs"
   },
   "dependencies": {
-    "@vercel/blob": "^3.0.0"
+    "@vercel/blob": "^3.0.0",
+    "three": "^0.187.0"
   }
 }

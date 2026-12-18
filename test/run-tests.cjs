@@ -116,8 +116,8 @@ test('IndexedDB transactions are serialized and aborted transactions reject', as
 test('putDocs reports true after a successful write whose request callback returns undefined', async () => {
   const source=section(app,'function putDocs(ids){','function esc');
   const saved=[],doc={id:'doc-1',title:'Note',content:'',collectionId:'target',updated:1};
-  const build=new Function('STORE','docs','currentId','sharedView','editRevision','timer','documentSnapshot','request','$','editor','toast',`${source};return putDocs;`);
-  const putDocs=build('documents',[doc],null,false,0,null,d=>({...d,updated:2}),(_store,_mode,fn)=>Promise.resolve(fn({put:value=>saved.push(value)})),()=>({classList:{remove(){}},innerHTML:''}),{value:''},()=>{});
+  const build=new Function('docs','currentId','sharedView','editRevision','timer','documentSnapshot','guardedPutDocuments','nextUpdated','$','editor','toast',`${source};return putDocs;`);
+  const putDocs=build([doc],null,false,0,null,d=>({...d,updated:2}),async entries=>{entries.forEach(entry=>saved.push(entry.snapshot));return true},()=>2,()=>({classList:{remove(){}},innerHTML:''}),{value:''},()=>{});
   assert.equal(await putDocs(['doc-1']),true,'successful transaction should not be mistaken for a failed move');
   assert.equal(saved[0].collectionId,'target');
 });
@@ -169,17 +169,100 @@ test('Workspace navigation returns to the capture home and honors pending-save f
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });
 
-test('workspace ambient is crisp, decorative, and pointer-reactive without motion for reduced-motion users', () => {
+test('workspace ambient uses a multi-element Three.js scene with a static reduced-motion fallback', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
-  assert.match(html, /class="welcome-ambient" aria-hidden="true"/);
-  assert.match(html, /ambient-orbit/);
-  assert.match(design, /A crisp, pointer-responsive constellation replaces the blurred hero blob/);
-  assert.match(design, /\.welcome-ambient\{[^}]*transform:translate3d\(var\(--ambient-x\)/);
-  assert.match(design, /@media\(hover:none\),\(prefers-reduced-motion:reduce\)/);
-  assert.doesNotMatch(design, /\.welcome::before\{[^}]*filter:blur/);
-  assert.match(app, /ambientWelcome\.addEventListener\('pointermove'/);
-  assert.match(app, /prefers-reduced-motion: reduce/);
+  const ambient = fs.readFileSync(path.join(root, 'ambient.js'), 'utf8');
+  assert.match(html, /id=\"welcomeScene\"/);
+  assert.match(html, /type=\"module\" src=\"ambient\.js/);
+  assert.match(design, /font-family:'Fraunces'/);
+  assert.match(design, /\.welcome-ambient canvas/);
+  assert.match(design, /\.ambient-fallback/);
+  assert.match(ambient, /from '\.\/vendor\/three\.module\.js'/);
+  assert.match(ambient, /TorusKnotGeometry/);
+  assert.match(ambient, /makeCard/);
+  assert.match(ambient, /prefers-reduced-motion/);
+  assert.match(ambient, /requestAnimationFrame/);
+  assert.match(ambient, /MutationObserver/);
+});
+
+test('cross-tab document writes reject stale revisions without replacing newer data', async () => {
+  const source = section(app, 'function guardedPutDocuments(entries){', '\nfunction nextUpdated');
+  const records = new Map([['doc-1', { id: 'doc-1', content: 'remote', updated: 2 }]]);
+  const build = new Function('STORE', 'db', 'transactionQueue', `${source};return {guardedPutDocuments,getQueue:()=>transactionQueue};`);
+  const db = { transaction() {
+    let aborted = false;
+    const tx = {
+      error: null,
+      objectStore() {
+        return {
+          get(id) { const req = {}; queueMicrotask(() => { req.result = records.get(id); req.onsuccess?.(); }); return req; },
+          put(value) { records.set(value.id, value); }
+        };
+      },
+      abort() { aborted = true; queueMicrotask(() => tx.onabort?.()); }
+    };
+    setTimeout(() => { if (!aborted) tx.oncomplete?.(); }, 0);
+    return tx;
+  } };
+  const context = build('documents', db, Promise.resolve());
+  await context.guardedPutDocuments([{ id:'doc-1', expectedUpdated:2, snapshot:{id:'doc-1',content:'local',updated:3} }]);
+  assert.equal(records.get('doc-1').content, 'local');
+  await assert.rejects(context.guardedPutDocuments([{ id:'doc-1', expectedUpdated:2, snapshot:{id:'doc-1',content:'stale',updated:4} }]), error => error.name === 'DocumentConflictError');
+  assert.equal(records.get('doc-1').content, 'local', 'a stale tab must not overwrite the latest saved version');
+});
+
+test('conflict recovery keeps a persistent copy action and file imports stay attached to their starting document', () => {
+  assert.match(indexHtml, /id="conflictBanner" role="alert"/);
+  assert.match(indexHtml, /id="conflictCopy"/);
+  assert.match(app, /if\(currentId!==targetId\).*?switched documents/s);
+  assert.match(indexHtml, /Save my edits as a copy/);
+});
+
+test('Markdown link handling rejects script schemes after trimming and controls', () => {
+  const source = section(app, 'function safeURL(value){', '\nfunction inline');
+  const safeURL = new Function(`${source}; return safeURL;`)();
+  for (const value of ['javascript:alert(1)', ' javascript:alert(1)', '\tdata:text/html,boom', 'vbscript:msgbox(1)', 'https:\\evil.example']) {
+    assert.equal(safeURL(value), false, `unsafe link accepted: ${JSON.stringify(value)}`);
+  }
+  for (const value of ['https://example.com/path', 'mailto:hello@example.com', '/documents/one', '#section', 'relative/path']) {
+    assert.equal(safeURL(value), true, `safe link rejected: ${value}`);
+  }
+});
+
+test('Markdown heading IDs remain unique and match the generated table of contents', () => {
+  const rendererSource = section(app, 'function renderMD(src,headingIds=new Set()){', '\nfunction sanitizeHTML');
+  const renderMD = new Function('esc', 'slug', 'inline', 'sanitizeHTML', `${rendererSource}; return renderMD;`)(
+    value => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]),
+    value => value.toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').trim().replace(/\s+/g, '-') || 'section',
+    value => value,
+    value => value
+  );
+  const rendered = renderMD('# Intro\n# Intro\n> # Intro\n# Intro-2');
+  assert.match(rendered, /id="intro"/);
+  assert.match(rendered, /id="intro-2"/);
+  assert.match(rendered, /id="intro-3"/);
+  assert.match(rendered, /id="intro-2-2"/);
+  assert.match(app, /function toc\(md\)\{const seen=new Set\(\);return collectHeadings\(md\)/);
+});
+
+test('CSV parser handles quoted fields and rejects pathological row or column counts safely', () => {
+  const source = section(app, 'function csvParse(text,delimiter=', '\nfunction jsonToMarkdown');
+  const { csvParse, csvToMD } = new Function(`${source};return {csvParse,csvToMD};`)();
+  assert.deepEqual(csvParse('name,note\r\nAda,"likes, commas"\r\nLin,"two\nlines"'), [
+    ['name','note'], ['Ada','likes, commas'], ['Lin','two\nlines']
+  ]);
+  assert.match(csvToMD('a,b\n1,2'), /\| a \| b \|/);
+  assert.throws(() => csvParse(Array(1001).fill('x').join(',')), /1,000 columns/);
+  assert.throws(() => csvParse('x\n'.repeat(100001)), /100,000 rows/);
+});
+
+test('imports and backup restore bound untrusted file sizes and ZIP expansion', () => {
+  assert.match(app, /maxFile=20\*1024\*1024,maxBatch=50\*1024\*1024/);
+  assert.match(app, /Choose up to 50 files at a time/);
+  assert.match(app, /readLimitedStream\(stream,25\*1024\*1024\)/);
+  assert.match(app, /This backup is larger than the 50 MB restore limit/);
+  assert.match(app, /backup\?\.version!==1/);
 });
 
 test('workspace layout stays fluid and theme follows system preference safely', () => {
@@ -210,7 +293,7 @@ test('collections show totals, support visible bulk selection, and preserve docu
   assert.doesNotMatch(selectionStatus, /choose one more to combine/);
   assert.match(app, /data-select-col=/);
   assert.match(app, /showDeleteCollectionsConfirmation\(\[\.\.\.selectedCollections\]\)/);
-  assert.match(app, /stores\[STORE\]\.put\(\{\.\.\.d,collectionId:null,updated:now\}\)/);
+  assert.match(app, /affected=\(all\.result\|\|\[\]\)\.filter\(doc=>ids\.includes\(doc\.collectionId\)\)/);
   assert.match(app, /Deleted \$\{removed\.length\} collection/);
   assert.match(app, /toastAction\(`Deleted \$\{removed\.length\} collection/);
 });
@@ -222,15 +305,15 @@ test('bulk collection deletion keeps documents and undo restores collection link
   const selectedCollections = new Set(['c-1']);
   const box = { classList: { add() {} } };
   const stores = {
-    documents: { put(value) { const i = docs.findIndex(d => d.id === value.id); i < 0 ? docs.push({ ...value }) : docs.splice(i, 1, { ...value }); } },
+    documents: { getAll() { const req={result:docs.map(doc=>({...doc}))};queueMicrotask(()=>req.onsuccess?.());return req; }, put(value) { const i = docs.findIndex(d => d.id === value.id); i < 0 ? docs.push({ ...value }) : docs.splice(i, 1, { ...value }); } },
     collections: {
       put(value) { const i = collections.findIndex(c => c.id === value.id); i < 0 ? collections.push({ ...value }) : collections.splice(i, 1, { ...value }); },
       delete(id) { const i = collections.findIndex(c => c.id === id); if (i >= 0) collections.splice(i, 1); }
     }
   };
   let undo;
-  const build = new Function('STORE','CSTORE','collections','docs','currentId','flushPendingSave','documentSnapshot','request','storageErrorMessage','$','selectedCollections','loadAll','activeView','renderLibrary','toastAction',`${source};return deleteCollections;`);
-  const remove = build('documents','collections',collections,docs,null,async()=>true,d=>({...d,updated:2}),async(_stores,_mode,fn)=>fn(stores),()=> 'storage error',selector=>selector==='#bulkDeleteConfirm'?box:null,selectedCollections,async()=>{},'collections',()=>{},(_message,_label,callback)=>{undo=callback});
+  const build = new Function('STORE','CSTORE','collections','docs','currentId','flushPendingSave','request','storageErrorMessage','$','selectedCollections','loadAll','activeView','renderLibrary','toastAction','nextUpdated','toast',`${source};return deleteCollections;`);
+  const remove = build('documents','collections',collections,docs,null,async()=>true,async(_stores,_mode,fn)=>{const result=fn(stores);await new Promise(resolve=>setTimeout(resolve,0));return result},()=> 'storage error',selector=>selector==='#bulkDeleteConfirm'?box:null,selectedCollections,async()=>{},'collections',()=>{},(_message,_label,callback)=>{undo=callback},n=>n+1,()=>{});
   await remove(['c-1']);
   assert.equal(collections.length,0);
   assert.equal(docs[0].collectionId,null,'documents should remain in the library, unfiled');
@@ -391,10 +474,10 @@ test('sidebar document dragging uses pointer capture across input types and pres
 
 test('document rename persists the editor title for active and inactive documents', async () => {
   const source = section(app, 'async function renameDocument(id,value){', '\nfunction showDocMenu');
-  const run = new Function('STORE','$','docs','currentId','sharedView','markEdit','flushPendingSave','request','loadAll','toast','storageErrorMessage',`${source}\nreturn renameDocument;`);
+  const run = new Function('$','docs','currentId','sharedView','markEdit','flushPendingSave','persist','toast',`${source}\nreturn renameDocument;`);
   const activeDoc = { id: 'active', title: 'Before', content: 'edited' }, activeFields = { '#docTitle': { value: '' }, '#crumbTitle': { textContent: '' } };
   let marked = 0, activeFlush = 0;
-  const renameActive = run('documents', selector => activeFields[selector], [activeDoc], 'active', false, () => { marked++; }, async id => { activeFlush++; assert.equal(id,'active'); return true; }, async () => { throw Error('active rename should flush the editor'); }, async () => {}, () => {}, () => 'storage error');
+  const renameActive = run(selector => activeFields[selector], [activeDoc], 'active', false, () => { marked++; }, async id => { activeFlush++; assert.equal(id,'active'); return true; }, async () => { throw Error('active rename should flush the editor'); }, () => {});
   assert.equal(await renameActive('active','  Updated title  '), true);
   assert.equal(activeFields['#docTitle'].value, 'Updated title');
   assert.equal(activeFields['#crumbTitle'].textContent, 'Updated title');
@@ -402,7 +485,7 @@ test('document rename persists the editor title for active and inactive document
   assert.equal(activeFlush, 1);
 
   const inactiveDoc = { id: 'inactive', title: 'Before', content: 'kept' }, stored = [];
-  const renameInactive = run('documents', () => ({}), [inactiveDoc], null, false, () => {}, async () => true, async (_store,_mode,fn) => fn({ put: value => stored.push(value) }), async () => {}, () => {}, () => 'storage error');
+  const renameInactive = run(() => ({}), [inactiveDoc], null, false, () => {}, async () => true, async doc => { stored.push({...doc}); return true; }, () => {});
   assert.equal(await renameInactive('inactive','Renamed'), true);
   assert.equal(stored[0].title, 'Renamed');
 });
@@ -549,8 +632,9 @@ test('Quick create suggests the next unused collection number and allows custom 
 test('Quick create atomically creates a collection and files one or many documents without altering their content', async () => {
   const source = section(app, 'async function createCollectionAndFile(ids,name){', '\nfunction nextCollectionName');
   const docs=[{id:'a',title:'One',content:'alpha',collectionId:null},{id:'b',title:'Two',content:'beta',collectionId:null}],writes={documents:[],collections:[]},messages=[];
-  const request=async(_stores,_mode,fn)=>fn({documents:{put:value=>writes.documents.push(value)},collections:{add:value=>writes.collections.push(value)}});
-  const create=new Function('STORE','CSTORE','docs','selected','currentId','sharedView','flushPendingSave','uid','request','toast','storageErrorMessage','closePopover','loadAll','activeView','renderLibrary','toastAction',`${source};return createCollectionAndFile;`)('documents','collections',docs,new Set(['a','b']),null,false,async()=>true,()=> 'collection-1',request,()=>{},e=>e.message,()=>{},async()=>{},'documents',()=>{},(message,action,undo)=>messages.push({message,action,undo}));
+  const request=async(_stores,_mode,fn)=>fn({documents:{put:value=>writes.documents.push(value)},collections:{delete(){}}});
+  const guardedCreateCollection=async(collection,entries)=>{writes.collections.push(collection);entries.forEach(entry=>writes.documents.push(entry.snapshot));return true};
+  const create=new Function('STORE','CSTORE','docs','selected','currentId','sharedView','flushPendingSave','uid','request','guardedCreateCollection','nextUpdated','toast','storageErrorMessage','closePopover','loadAll','activeView','renderLibrary','toastAction',`${source};return createCollectionAndFile;`)('documents','collections',docs,new Set(['a','b']),null,false,async()=>true,()=> 'collection-1',request,guardedCreateCollection,()=>99,()=>{},e=>e.message,()=>{},async()=>{},'documents',()=>{},(message,action,undo)=>messages.push({message,action,undo}));
   const created=await create(['a','b'],'Group');
   assert.equal(created.name,'Group');
   assert.equal(writes.collections.length,1);
@@ -604,7 +688,7 @@ test('share links use persisted short snapshots and retain read-only preview com
   assert.ok(token.length<60000);
   assert.deepEqual(await codec.decodePortableShare(token),doc);
   await assert.rejects(codec.encodePortableShare({title:'Large',content:'x'.repeat(codec.MAX_PORTABLE_SHARE_BYTES+1)}),/size limit/);
-  assert.match(shareFlow,/fetch\('\/api\/share'/);
+  assert.match(shareFlow,/fetchWithTimeout\('\/api\/share'/);
   assert.match(shareFlow,/JSON\.stringify\(\{title:d\.title,content:d\.content\}\)/);
   assert.match(shareFlow,/new URL\('\/s\/'\+result\.id,location\.origin\)/);
   assert.match(shareFlow,/expires after one year/);
@@ -613,7 +697,7 @@ test('share links use persisted short snapshots and retain read-only preview com
   assert.doesNotMatch(shareFlow,/encodePortableShare\(d\)/);
   assert.match(shareFlow,/text:'Open this read-only document snapshot in MarkDesk:/);
   assert.match(openFlow,/decodePortableShare\(source\)/);
-  assert.match(openFlow,/fetch\('\/api\/share\?id='/);
+  assert.match(openFlow,/fetchWithTimeout\('\/api\/share\?id='/);
   assert.match(openFlow,/currentId=sharedDoc\.id\|\|null/);
   assert.match(initFlow,/shortId\)await openSharedPreview\(shortId\[1\],'remote'\)/);
   assert.ok(initFlow.includes('[A-Za-z0-9_-]{22}'),'short URL ids must be recognized on direct loads');
@@ -635,7 +719,36 @@ test('share links use persisted short snapshots and retain read-only preview com
 
 test('PDF export bounds page count and releases completed canvases', () => {
   assert.match(pdf, /pages\.length >= 30/);
-  assert.match(pdf, /pages\[i\] = null/);
+  assert.match(pdf, /function finishPage\(\)/);
+  assert.match(pdf, /canvas\.width = 0; canvas\.height = 0/);
+  assert.match(pdf, /const images = pages/);
+});
+
+test('PDF export releases each canvas before allocating the next and returns valid PDF bytes', async () => {
+  let activeCanvases = 0, peakCanvases = 0;
+  const context = { measureText(text) { return { width:String(text).length*8 }; }, fillRect(){}, fillText(){} };
+  const documentMock = {
+    fonts:{ready:Promise.resolve()},
+    createElement(name) {
+      assert.equal(name,'canvas');activeCanvases++;peakCanvases=Math.max(peakCanvases,activeCanvases);
+      let width=0,height=0,released=false;
+      return {
+        set width(value){width=value},get width(){return width},
+        set height(value){height=value;if(width===0&&height===0&&!released){released=true;activeCanvases--}},get height(){return height},
+        getContext(){return context},toDataURL(){return 'data:image/jpeg;base64,'+Buffer.from('jpeg-page').toString('base64')}
+      };
+    }
+  };
+  const windowMock={};
+  new Function('window','document','atob','Uint8Array','Blob',pdf)(windowMock,documentMock,atob,Uint8Array,Blob);
+  const result=await windowMock.createMarkDeskPdf({title:'Test',content:'# Page\n\nParagraph'});
+  assert.ok(result instanceof Blob);
+  assert.equal(result.type,'application/pdf');
+  assert.ok(Buffer.from(await result.arrayBuffer()).subarray(0,8).toString().startsWith('%PDF-1.4'));
+  assert.equal(peakCanvases,1,'only one high-resolution page canvas should be live at a time');
+  assert.equal(activeCanvases,0,'the final page canvas should be released after encoding');
+  await assert.rejects(windowMock.createMarkDeskPdf({title:'Long',content:'paragraph\n'.repeat(20000)}),/limited to 30 pages/);
+  assert.equal(activeCanvases,0,'a page-limit error must also release the active canvas');
 });
 
 test('HTML metadata does not hard-code localhost and resolves the live origin', () => {
@@ -692,6 +805,10 @@ test('static server allows app files but hides repository helpers and rejects ba
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
   assert.equal((await fetch(`${base}/revamp.css`)).status, 200);
+  assert.equal((await fetch(`${base}/ambient.js`)).status, 200);
+  assert.equal((await fetch(`${base}/vendor/three.module.js`)).status, 200);
+  assert.equal((await fetch(`${base}/vendor/three.core.js`)).status, 200);
+  assert.equal((await fetch(`${base}/assets/Fraunces-Variable.woff2`)).status, 200);
   assert.equal((await fetch(`${base}/s/AAAAAAAAAAAAAAAAAAAAAA`)).status, 200);
   assert.equal((await fetch(`${base}/api/share?id=invalid`)).status, 400);
   assert.equal((await fetch(`${base}/package.json`)).status, 404);

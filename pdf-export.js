@@ -5,21 +5,13 @@ window.createMarkDeskPdf = async function createMarkDeskPdf(doc) {
   const pages = [];
   let canvas, ctx, y, inCode = false;
 
-  function newPage(first = false) {
+  function newPage() {
     if (pages.length >= 30) throw new Error('PDF export is limited to 30 pages to protect browser memory. Export as Markdown or HTML for larger documents.');
     canvas = document.createElement('canvas');
     canvas.width = pageW; canvas.height = pageH;
     ctx = canvas.getContext('2d', { alpha: false });
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, pageW, pageH); ctx.textBaseline = 'top';
-    if (first) {
-      y = margin;
-      write(doc.title || 'Untitled document', 0, '700 46px "DM Sans",Arial,sans-serif', '#17171d', 60);
-      y += 20;
-    } else {
-      ctx.font = '500 18px "DM Sans",Arial,sans-serif'; ctx.fillStyle = '#777783';
-      ctx.fillText(doc.title || 'Untitled document', margin, 48);
-      ctx.fillStyle = '#e4e4ea'; ctx.fillRect(margin, 82, contentW, 2); y = 112;
-    }
+    y = margin;
     pages.push(canvas);
   }
 
@@ -63,7 +55,7 @@ window.createMarkDeskPdf = async function createMarkDeskPdf(doc) {
       .replace(/__(.*?)__/g, '$1').replace(/\*(.*?)\*/g, '$1').replace(/_(.*?)_/g, '$1').replace(/~~(.*?)~~/g, '$1');
   }
 
-  newPage(true);
+  newPage();
   const lines = String(doc.content || '').replace(/\r\n?/g, '\n').split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];

@@ -388,7 +388,7 @@ test('sidebar collections start collapsed and expand for the active document', (
 });
 
 test('collection new-document menu handles clicks on nested button content', () => {
-  const source = section(app, 'function addDocumentsToCollection(colId,trigger){', '\nfunction collectionDeleteConfirm');
+  const source = section(app, 'function addDocumentsToCollection(colId,trigger){', '\nfunction extractLinkTargets');
   assert.match(source, /e\.target\.closest\('#colNewBlankDoc'\)/);
   assert.match(source, /createDocument\('', 'Untitled document', \{collectionId:colId\}\)/);
 });
@@ -419,25 +419,61 @@ test('new document creation writes before opening and reports storage failure', 
   assert.ok(broken.messages.some(message => message.includes('quota')));
 });
 
-test('merge builder honors table-of-contents and common-heading options', () => {
-  const slugSource = section(app, 'function slug(s){', '\nfunction safeURL');
-  const headingsSource = section(app, 'function collectHeadings(src){', '\nfunction renderOutline');
-  const builderSource = section(app, 'function buildMergedOutput(', '\nfunction mergeStep2');
-  const build = new Function(`${slugSource}\n${headingsSource}\n${builderSource}\nreturn buildMergedOutput;`)();
-  const toc = build(['# Alpha\nfirst', '## Beta\nsecond'], { toc: true, mode: 'simple' });
-  assert.match(toc, /^# Table of Contents/);
-  assert.match(toc, /\[Alpha\]\(#alpha\)/);
-  assert.match(toc, /\[Beta\]\(#beta\)/);
-  const parent = build(['# Alpha\nfirst'], { toc: false, mode: 'parent', parent: 'Collected notes' });
-  assert.equal(parent, '# Collected notes\n\n# Alpha\nfirst');
-  assert.equal(build(['one', 'two'], { toc: false, mode: 'simple' }), 'one\n\ntwo');
+test('simple merge concatenates document bodies only, without title headings or extra workflow steps', async () => {
+  const builderSource = section(app, 'function buildMergedOutput(', '\nfunction mergeRowsHTML');
+  const build = new Function(`${builderSource}\nreturn buildMergedOutput;`)();
+  assert.equal(build(['  Body one  ', 'Body two']), 'Body one\n\nBody two');
+  const merge = section(app, 'function mergeDialog(ids){', '\nfunction zipStore');
+  assert.match(merge, /Combine selected/);
+  assert.match(merge, /combineDocuments\(picked\)/);
+  assert.doesNotMatch(merge, /preview|table of contents|discard originals|common heading/i);
+  const combine = section(app, 'async function combineDocuments(ids){', '\nfunction mergeDialog');
+  assert.match(combine, /buildMergedOutput\(chosen\.map\(d=>d\.content\)\)/);
+  const documents=[{id:'a',content:'Alpha body',title:'Alpha filename'},{id:'b',content:'Beta body',title:'Beta filename'}],created=[];
+  const run=new Function('docs','currentId','sharedView','flushPendingSave','buildMergedOutput','createDocument','toast',`${combine};return combineDocuments;`)(documents,null,false,async()=>true,build,async(content,title)=>{created.push({content,title});return 'combined'},()=>{});
+  await run(['b','a']);
+  assert.deepEqual(created,[{content:'Alpha body\n\nBeta body',title:'Combined document'}]);
 });
 
-test('merge action reads selected options before preview', () => {
-  const merge = section(app, 'async function doMerge(){', '\nfunction mergeStep3');
-  assert.match(merge, /\$\('#mergeToc'\)\.checked/);
-  assert.match(merge, /\$\('#mergeMode'\)\.value/);
-  assert.match(merge, /\$\('#mergeParent'\)\.value/);
+test('document titles are used as export filenames, not injected into export content', () => {
+  const exporter = section(app, 'exportDoc=async function(type', '\nfunction download');
+  assert.ok(exporter.includes("download(doc.content,base+'.md'"));
+  assert.ok(exporter.includes("download(markdownPlain(doc.content),base+'.txt'"));
+  assert.match(exporter, /renderMD\(doc\.content\)/);
+  assert.doesNotMatch(pdf, /doc\.title/);
+  const importSource = section(app, 'async function readFiles(files,mode=importMode){', '\nfunction startCollectionRename');
+  assert.match(importSource, /imports\.map\(x=>x\.content\.trim\(\)\)\.filter\(Boolean\)\.join\(/);
+  assert.doesNotMatch(importSource, /## \$\{x\.title\}/);
+});
+
+test('quick create works from nested clicks for one and multiple documents; sidebar menu has no Move to action', () => {
+  const chooser = section(app, 'function chooseCollection(id,trigger){', '\nasync function createCollectionAndFile');
+  const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
+  const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
+  assert.match(chooser, /e\.target\.closest\('#quickColBtn'\)/);
+  assert.match(bulk, /e\.target\.closest\('#bulkMakeCollection'\)/);
+  assert.match(bulk, /createCollectionAndFile\(ids,name\)/);
+  assert.doesNotMatch(sidebarMenu, /Move to|moveDocCollection/);
+});
+
+test('Quick create atomically creates a collection and files one or many documents without altering their content', async () => {
+  const source = section(app, 'async function createCollectionAndFile(ids,name){', '\nfunction quickCreateCollection');
+  const docs=[{id:'a',title:'One',content:'alpha',collectionId:null},{id:'b',title:'Two',content:'beta',collectionId:null}],writes={documents:[],collections:[]},messages=[];
+  const request=async(_stores,_mode,fn)=>fn({documents:{put:value=>writes.documents.push(value)},collections:{add:value=>writes.collections.push(value)}});
+  const create=new Function('STORE','CSTORE','docs','selected','currentId','sharedView','flushPendingSave','uid','request','toast','storageErrorMessage','closePopover','loadAll','activeView','renderLibrary','toastAction',`${source};return createCollectionAndFile;`)('documents','collections',docs,new Set(['a','b']),null,false,async()=>true,()=> 'collection-1',request,()=>{},e=>e.message,()=>{},async()=>{},'documents',()=>{},(message,action,undo)=>messages.push({message,action,undo}));
+  const created=await create(['a','b'],'Group');
+  assert.equal(created.name,'Group');
+  assert.equal(writes.collections.length,1);
+  assert.deepEqual(writes.documents.map(d=>[d.id,d.collectionId,d.content]),[['a','collection-1','alpha'],['b','collection-1','beta']]);
+  assert.match(messages[0].message,/2 documents/);
+  assert.equal(typeof messages[0].undo,'function');
+});
+
+test('collection deletion has one per-collection button, in the collection library rather than duplicated in sidebar', () => {
+  const sidebar = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');
+  assert.doesNotMatch(sidebar, /data-col-del/);
+  assert.match(app, /data-delete-col="\$\{c\.id\}"/);
+  assert.match(app, /data-col-delete-yes/);
 });
 
 test('CSV cells neutralize formula-leading values and quote safely', () => {

@@ -601,7 +601,7 @@ async function finishSidebarPointerDrag(e,commit){
 }
 $('#docList').addEventListener('pointerdown',e=>{
   const row=e.target.closest('[data-draggable-doc]'),handle=e.target.closest('[data-doc-drag-handle]');
-  if(!row||e.button!==0||e.isPrimary===false)return;
+  if(!row||(e.pointerType==='mouse'&&e.button!==0)||e.isPrimary===false)return;
   if(e.pointerType!=='mouse'&&!handle)return;
   if(e.target.closest('button')&&!handle)return;
   sidebarPointerDrag={id:row.dataset.draggableDoc,row,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,active:false};

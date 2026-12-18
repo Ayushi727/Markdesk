@@ -112,6 +112,15 @@ test('IndexedDB transactions are serialized and aborted transactions reject', as
   await assert.rejects(aborting.request('documents', 'readwrite', () => { throw new Error('bad operation'); }), /bad operation/);
 });
 
+test('putDocs reports true after a successful write whose request callback returns undefined', async () => {
+  const source=section(app,'function putDocs(ids){','function esc');
+  const saved=[],doc={id:'doc-1',title:'Note',content:'',collectionId:'target',updated:1};
+  const build=new Function('STORE','docs','currentId','sharedView','editRevision','timer','documentSnapshot','request','$','editor','toast',`${source};return putDocs;`);
+  const putDocs=build('documents',[doc],null,false,0,null,d=>({...d,updated:2}),(_store,_mode,fn)=>Promise.resolve(fn({put:value=>saved.push(value)})),()=>({classList:{remove(){}},innerHTML:''}),{value:''},()=>{});
+  assert.equal(await putDocs(['doc-1']),true,'successful transaction should not be mistaken for a failed move');
+  assert.equal(saved[0].collectionId,'target');
+});
+
 test('theme toggle is an icon beside search, and the library list owns sidebar scrolling', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const sidebar = section(html, '<aside class="sidebar"', '</aside>');

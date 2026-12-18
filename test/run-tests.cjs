@@ -592,10 +592,10 @@ test('CSV cells neutralize formula-leading values and quote safely', () => {
   assert.match(exporter, /row\.map\(csvSafeCell\)/);
 });
 
-test('share links carry portable, read-only document snapshots for other devices', async () => {
+test('share links use persisted short snapshots and retain read-only preview compatibility', async () => {
   const codecSource=section(app,'const MAX_PORTABLE_SHARE_BYTES=','\nasync function shareDocument');
   const shareFlow=section(app,'async function shareDocument(){','\nfunction copyShareLink');
-  const openFlow=section(app,'async function openSharedPreview(source,portable=false){','\n$(\'#shareBtn\').onclick=shareDocument;');
+  const openFlow=section(app,'async function openSharedPreview(source,mode=\'local\'){','\n$(\'#shareBtn\').onclick=shareDocument;');
   const initFlow=section(app,'async function init(){','\ninit();');
   const codec=new Function(`${codecSource};return {encodePortableShare,decodePortableShare,MAX_PORTABLE_SHARE_BYTES};`)();
   const doc={title:'Résumé 🌿',content:'# Cross-device preview\\n\\nShared from another browser.'};
@@ -604,15 +604,30 @@ test('share links carry portable, read-only document snapshots for other devices
   assert.ok(token.length<60000);
   assert.deepEqual(await codec.decodePortableShare(token),doc);
   await assert.rejects(codec.encodePortableShare({title:'Large',content:'x'.repeat(codec.MAX_PORTABLE_SHARE_BYTES+1)}),/size limit/);
-  assert.match(shareFlow,/url\.hash='share='\+token/);
-  assert.match(shareFlow,/encodePortableShare\(d\)/);
+  assert.match(shareFlow,/fetch\('\/api\/share'/);
+  assert.match(shareFlow,/JSON\.stringify\(\{title:d\.title,content:d\.content\}\)/);
+  assert.match(shareFlow,/new URL\('\/s\/'\+result\.id,location\.origin\)/);
+  assert.match(shareFlow,/expires after one year/);
+  assert.match(fs.readFileSync(path.join(root,'api/share.js'),'utf8'),/randomBytes\(16\)\.toString\('base64url'\)/);
+  assert.match(fs.readFileSync(path.join(root,'api/share.js'),'utf8'),/ttlDays: 365/);
+  assert.doesNotMatch(shareFlow,/encodePortableShare\(d\)/);
   assert.match(shareFlow,/text:'Open this read-only document snapshot in MarkDesk:/);
   assert.match(openFlow,/decodePortableShare\(source\)/);
+  assert.match(openFlow,/fetch\('\/api\/share\?id='/);
   assert.match(openFlow,/currentId=sharedDoc\.id\|\|null/);
+  assert.match(initFlow,/shortId\)await openSharedPreview\(shortId\[1\],'remote'\)/);
+  assert.ok(initFlow.includes('[A-Za-z0-9_-]{22}'),'short URL ids must be recognized on direct loads');
+  assert.match(app,/addEventListener\('hashchange'/,'hash-only links must open in an already-loaded tab');
+  assert.match(app,/handleHashNavigation\(\)/);
+  const routeSource=section(app,'async function handleHashNavigation(){','\nwindow.addEventListener');
+  const routeHandler=new Function('location','currentId','sharedView','flushPendingSave','openSharedPreview','exitSharedView',`${routeSource};return handleHashNavigation;`);
+  const routed=[];
+  await routeHandler({hash:'#share=u.abc'},null,false,async()=>true,async(token,mode)=>routed.push({token,mode}),()=>{})();
+  assert.deepEqual(routed,[{token:'u.abc',mode:'portable'}],'hash links should open in the already-loaded app');
   assert.match(initFlow,/location\.hash\.startsWith\('#share='\)/);
   assert.match(initFlow,/location\.hash\.startsWith\('#doc='\)/,'older same-browser links stay supported');
   assert.match(indexHtml,/id="shareCopy"/);
-  assert.match(indexHtml,/src="app\.js\?v=portable-share-v2"/);
+  assert.match(indexHtml,/src="app\.js\?v=short-share-v1"/);
   assert.match(app,/\$\('#shareCopy'\)\.onclick=async/);
 });
 
@@ -628,10 +643,13 @@ test('HTML metadata does not hard-code localhost and resolves the live origin', 
   assert.match(html, /og:image/);
 });
 
-test('Vercel is configured to deploy only the generated static site', async () => {
+test('Vercel builds the static site, exposes the share API, and rewrites short links', async () => {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
   assert.equal(config.buildCommand, 'npm run build');
   assert.equal(config.outputDirectory, 'dist');
+  assert.deepEqual(config.rewrites, [{ source: '/s/:id', destination: '/index.html' }]);
+  assert.ok(fs.existsSync(path.join(root, 'api/share.js')));
+
   const result = spawn(process.execPath, ['build.mjs'], { cwd: root, stdio: 'ignore' });
   const [code] = await once(result, 'exit');
   assert.equal(code, 0);
@@ -667,6 +685,8 @@ test('static server allows app files but hides repository helpers and rejects ba
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
   assert.equal((await fetch(`${base}/revamp.css`)).status, 200);
+  assert.equal((await fetch(`${base}/s/AAAAAAAAAAAAAAAAAAAAAA`)).status, 200);
+  assert.equal((await fetch(`${base}/api/share?id=invalid`)).status, 400);
   assert.equal((await fetch(`${base}/package.json`)).status, 404);
   assert.equal((await fetch(`${base}/test/run-tests.cjs`)).status, 404);
   assert.equal((await fetch(base, { method: 'POST' })).status, 405);

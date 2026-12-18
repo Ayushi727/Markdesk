@@ -154,6 +154,7 @@ test('sidebar document dragging uses pointer capture across input types and pres
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
   const row = { dataset: { draggableDoc: 'doc-1' }, innerHTML: '<span>Note</span>', classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; }, getBoundingClientRect: () => ({ left: 0, top: 80, width: 200, height: 34 }) };
   const pointerTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : null };
+  const outsideTarget = { closest: () => null };
   const movePointer = async (pointerType, pointerId, target, upTarget=target) => {
     pointTarget = target;
     const handle = pointerType==='touch' ? {} : null;
@@ -175,8 +176,8 @@ test('sidebar document dragging uses pointer capture across input types and pres
   await undo[0]();
   assert.equal(docs[0].collectionId, 'source', 'undo must update the reloaded document object');
 
-  await movePointer('mouse', 5, docList);
-  assert.equal(docs[0].collectionId, null, 'mouse drag outside a collection should unfile the document');
+  await movePointer('mouse', 5, outsideTarget);
+  assert.equal(docs[0].collectionId, null, 'mouse drop outside the sidebar should unfile the document');
   await handlers.drop({ preventDefault(){}, dataTransfer: { getData: () => 'doc-1' }, target: dropGroup });
   assert.equal(docs[0].collectionId, 'destination', 'native drops from the Library view should remain supported');
   await movePointer('touch', 6, docList);

@@ -582,9 +582,13 @@ const clearSidebarDropState=()=>{
 };
 function sidebarDropTargetAt(x,y){
   const list=$('#docList'),under=document.elementFromPoint(x,y);
-  if(!under||!list.contains(under))return null;
-  const group=under.closest('[data-drop-target]');
-  return {group,id:group?.dataset.dropTarget||null};
+  if(!under)return null;
+  if(list.contains(under)){
+    const group=under.closest('[data-drop-target]');
+    return {group,id:group?.dataset.dropTarget||null};
+  }
+  // Dropping anywhere else in the app unfiles the document instead of silently discarding the drag.
+  return x>=0&&y>=0&&x<=window.innerWidth&&y<=window.innerHeight?{group:null,id:null}:null;
 }
 function paintSidebarDropTarget(point){
   clearSidebarDropState();if(!point)return;
@@ -609,10 +613,9 @@ async function finishSidebarPointerDrag(e,commit){
   sidebarPointerDrag=null;drag.row.classList.remove('dragging');drag.preview?.remove();clearSidebarDropState();
   if(!drag.active||!commit)return;
   suppressSidebarClick=true;setTimeout(()=>{suppressSidebarClick=false},0);
-  const bounds=$('#docList').getBoundingClientRect(),insideList=e.clientX>=bounds.left&&e.clientX<=bounds.right&&e.clientY>=bounds.top&&e.clientY<=bounds.bottom;
-  if(!insideList){toast('Drop within the sidebar to move or unfile a document');return}
   const target=sidebarDropTargetAt(e.clientX,e.clientY)||drag.dropTarget;
   if(target)await moveSidebarDocument(drag.id,target.id);
+  else toast('Release within the app to move or unfile a document');
 }
 // Use Pointer Events for mouse, pen, and touch so touchpads do not depend on native HTML drag.
 $('#docList').addEventListener('pointerdown',e=>{

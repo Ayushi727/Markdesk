@@ -133,12 +133,12 @@ test('sidebar document dragging uses pointer capture across input types and pres
   assert.match(css, /\.doc-entry\s*\{[^}]*user-select:\s*none/);
   assert.match(css, /\.doc-drag-preview\s*\{[^}]*position:\s*fixed[^}]*pointer-events:\s*none/);
   assert.match(css, /\.doc-list\.drag-over-unfiled::after\s*\{[^}]*Drop here to unfile/);
-  const handlers = {}, documentHandlers = {}, flags = new Set(), persisted = [{ id: 'doc-1', title: 'Note', content: '', collectionId: 'source' }];
+  const handlers = {}, documentHandlers = {}, flags = new Set(), messages = [], persisted = [{ id: 'doc-1', title: 'Note', content: '', collectionId: 'source' }];
   const docs = persisted.map(d => ({ ...d })), expanded = new Set(), undo = [];
   let pointTarget, pointerDownPrevented = 0, capturedPointer = null;
   const docList = {
     classList: { add: x => flags.add(x), remove: (...xs) => xs.forEach(x => flags.delete(x)) },
-    querySelectorAll: () => [], contains: el => el === dropGroup || el === docList, closest: () => null,
+    querySelectorAll: () => [], contains: el => el === dropGroup || el === sourceGroup || el === docList, closest: () => null,
     getBoundingClientRect: () => ({ left: 0, right: 280, top: 0, bottom: 500 }), scrollTop: 0,
     addEventListener: (name, fn) => { handlers[name] = fn; }
   };
@@ -149,23 +149,24 @@ test('sidebar document dragging uses pointer capture across input types and pres
     body: { appendChild: element => previews.push(element) }
   };
   const $ = selector => selector === '#docList' ? docList : null;
-  const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers','window',`${source}\nreturn handlers;`);
-  setup($, docs, async () => { persisted.splice(0,persisted.length,...docs.map(d=>({...d}))); return true; }, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (...args) => undo.push(args[2]), expanded, document, handlers, { innerWidth: 1024, innerHeight: 768 });
+  const setup = new Function('$','docs','putDocs','loadAll','toastAction','expandedCollections','document','handlers','window','toast',`${source}\nreturn handlers;`);
+  setup($, docs, async () => { persisted.splice(0,persisted.length,...docs.map(d=>({...d}))); return true; }, async () => { docs.splice(0,docs.length,...persisted.map(d=>({...d}))); }, (...args) => undo.push(args[2]), expanded, document, handlers, { innerWidth: 1024, innerHeight: 768 }, message => messages.push(message));
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
+  const sourceGroup = { dataset: { dropTarget: 'source' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? sourceGroup : null };
   const row = { dataset: { draggableDoc: 'doc-1' }, innerHTML: '<span>Note</span>', classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; }, getBoundingClientRect: () => ({ left: 0, top: 80, width: 200, height: 34 }) };
   const pointerTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : null };
   const outsideTarget = { closest: () => null };
-  const movePointer = async (pointerType, pointerId, target, upTarget=target) => {
+  const movePointer = async (pointerType, pointerId, target, upTarget=target, end='pointerup') => {
     pointTarget = target;
     const handle = pointerType==='touch' ? {} : null;
     const eventTarget = handle ? { closest: selector => selector==='[data-draggable-doc]' ? row : selector==='[data-doc-drag-handle]'||selector==='button' ? handle : null } : pointerTarget;
     handlers.pointerdown({ target: eventTarget, button: pointerType==='mouse'?0:-1, isPrimary: true, pointerType, pointerId, clientX: 0, clientY: 100, cancelable: true, preventDefault() { pointerDownPrevented++; } });
     documentHandlers.pointermove({ pointerId, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
     pointTarget=upTarget;
-    await documentHandlers.pointerup({ pointerId, clientX: 12, clientY: 100 });
+    await documentHandlers[end]({ pointerId, clientX: 12, clientY: 100 });
   };
 
-  await movePointer('mouse', 4, dropGroup, null);
+  await movePointer('mouse', 4, dropGroup, sourceGroup);
   assert.equal(capturedPointer, 4, 'mouse and touchpad drags should capture the pointer');
   assert.equal(pointerDownPrevented, 1, 'mouse down should prevent text selection immediately');
   assert.equal(previews[0].style.left, '12px', 'the grabbed point should stay under the pointer horizontally');
@@ -178,11 +179,17 @@ test('sidebar document dragging uses pointer capture across input types and pres
 
   await movePointer('mouse', 5, outsideTarget);
   assert.equal(docs[0].collectionId, null, 'mouse drop outside the sidebar should unfile the document');
+  await movePointer('mouse', 6, dropGroup, dropGroup, 'pointercancel');
+  assert.equal(docs[0].collectionId, 'destination', 'an active canceled pointer sequence should commit to its highlighted target');
+  await movePointer('mouse', 7, outsideTarget);
+  assert.equal(docs[0].collectionId, null, 'mouse drop outside the sidebar should unfile the document');
   await handlers.drop({ preventDefault(){}, dataTransfer: { getData: () => 'doc-1' }, target: dropGroup });
   assert.equal(docs[0].collectionId, 'destination', 'native drops from the Library view should remain supported');
-  await movePointer('touch', 6, docList);
+  await movePointer('mouse', 8, dropGroup);
+  assert.equal(messages.at(-1), 'Already in this collection', 'same-collection drops should explain the no-op');
+  await movePointer('touch', 9, docList);
   assert.equal(docs[0].collectionId, null, 'touch handle drop outside a collection should unfile the document');
-  assert.equal(pointerDownPrevented, 3, 'mouse and touch drags must prevent default selection/gestures');
+  assert.equal(pointerDownPrevented, 6, 'mouse and touch drags must prevent default selection/gestures');
 });
 
 test('document rename persists the editor title for active and inactive documents', async () => {

@@ -613,9 +613,11 @@ async function finishSidebarPointerDrag(e,commit){
   sidebarPointerDrag=null;drag.row.classList.remove('dragging');drag.preview?.remove();clearSidebarDropState();
   if(!drag.active||!commit)return;
   suppressSidebarClick=true;setTimeout(()=>{suppressSidebarClick=false},0);
-  const target=sidebarDropTargetAt(e.clientX,e.clientY)||drag.dropTarget;
-  if(target)await moveSidebarDocument(drag.id,target.id);
-  else toast('Release within the app to move or unfile a document');
+  const target=drag.dropTarget||sidebarDropTargetAt(e.clientX,e.clientY);
+  if(!target){toast('Release within the app to move or unfile a document');return}
+  const doc=docs.find(item=>item.id===drag.id),current=doc?.collectionId||null,next=target.id||null;
+  if(current===next){toast(current?'Already in this collection':'Already unfiled');return}
+  await moveSidebarDocument(drag.id,next);
 }
 // Use Pointer Events for mouse, pen, and touch so touchpads do not depend on native HTML drag.
 $('#docList').addEventListener('pointerdown',e=>{
@@ -641,7 +643,9 @@ document.addEventListener('pointermove',e=>{
   paintSidebarDropTarget(drag.dropTarget);
 });
 document.addEventListener('pointerup',e=>finishSidebarPointerDrag(e,true));
-document.addEventListener('pointercancel',e=>finishSidebarPointerDrag(e,false));
+// A canceled pointer sequence may be the only end event some browsers deliver after capture changes.
+// If it was already a deliberate drag, commit to the last highlighted target instead of silently discarding it.
+document.addEventListener('pointercancel',e=>finishSidebarPointerDrag(e,!!sidebarPointerDrag?.active));
 // Keep native drops enabled for documents dragged from the main Library view into the sidebar.
 $('#docList').addEventListener('dragover',e=>{
   e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='move';

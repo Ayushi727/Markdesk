@@ -627,7 +627,9 @@ test('share links use persisted short snapshots and retain read-only preview com
   assert.match(initFlow,/location\.hash\.startsWith\('#share='\)/);
   assert.match(initFlow,/location\.hash\.startsWith\('#doc='\)/,'older same-browser links stay supported');
   assert.match(indexHtml,/id="shareCopy"/);
-  assert.match(indexHtml,/src="app\.js\?v=short-share-v1"/);
+  assert.match(indexHtml,/Read-only preview/);
+  assert.match(indexHtml,/anyone with the link can read it/);
+  assert.match(indexHtml,/src="app\.js\?v=product-copy-v1"/);
   assert.match(app,/\$\('#shareCopy'\)\.onclick=async/);
 });
 
@@ -641,6 +643,10 @@ test('HTML metadata does not hard-code localhost and resolves the live origin', 
   assert.doesNotMatch(html, /http:\/\/127\.0\.0\.1:4173/);
   assert.match(html, /new URL\('\.\/', location\.href\)/);
   assert.match(html, /<base href="\/">/,'short-link routes should resolve app assets from the site root');
+  assert.match(html, /Turn rough material<br><em>into ready-to-use Markdown/);
+  assert.match(html, /Creating a share link uploads a read-only snapshot/);
+  assert.match(html, /anyone with the link/);
+  assert.doesNotMatch(html, /documents never leave your device|No cloud/);
   assert.match(html, /og:image/);
 });
 

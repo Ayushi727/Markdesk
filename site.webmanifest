@@ -1,7 +1,7 @@
 {
   "name": "MarkDesk",
   "short_name": "MarkDesk",
-  "description": "Clean Markdown editor with collections, export, and share links. Private by design.",
+  "description": "Turn notes, copied pages, tables, and files into Markdown. Keep a local library; share snapshots only when you choose.",
   "id": "markdesk",
   "start_url": "/",
   "scope": "/",

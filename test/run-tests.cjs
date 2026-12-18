@@ -158,7 +158,7 @@ test('sidebar pointer dragging moves between collections, expands destinations, 
 
   const touchHandle = {}, touchTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : selector==='[data-doc-drag-handle]'||selector==='button' ? touchHandle : null };
   pointTarget = dropGroup;
-  handlers.pointerdown({ target: touchTarget, button: 0, isPrimary: true, pointerType: 'touch', pointerId: 5, clientX: 0, clientY: 100 });
+  handlers.pointerdown({ target: touchTarget, button: -1, isPrimary: true, pointerType: 'touch', pointerId: 5, clientX: 0, clientY: 100 });
   documentHandlers.pointermove({ pointerId: 5, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
   await documentHandlers.pointerup({ pointerId: 5, clientX: 12, clientY: 100 });
   assert.equal(docs[0].collectionId, 'destination', 'touch drag handle should move a document too');

@@ -92,11 +92,8 @@ body{
   position:relative;
   transition:background .3s var(--ease),border-color .3s var(--ease),width .2s var(--ease);
   box-shadow: var(--shadow-sm);
-  overflow-y: auto;
+  overflow: hidden;
 }
-.sidebar::-webkit-scrollbar{width:8px}
-.sidebar::-webkit-scrollbar-thumb{background:var(--ink-3);border-radius:4px}
-.sidebar::-webkit-scrollbar-track{background:var(--bg-soft)}
 .sidebar-resizer{
   position:absolute;right:-2px;top:0;bottom:0;width:5px;cursor:col-resize;z-index:10;
 }
@@ -164,7 +161,11 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .sidebar-reveal{display:none;position:fixed;left:12px;top:68px;z-index:20;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
 .app-shell.sidebar-hidden .sidebar-reveal{display:inline-flex}
 
-.doc-list{overflow:visible;max-height:none;flex:0 0 auto}
+.doc-list{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+.doc-list::-webkit-scrollbar{width:8px}
+.doc-list::-webkit-scrollbar-thumb{background:var(--ink-3);border-radius:4px}
+.doc-list::-webkit-scrollbar-track{background:var(--bg-soft)}
+.sidebar-brand-row,.sidebar>.new-button,.sidebar>.nav-label,.sidebar>.nav-item,.sidebar>.section-row,.sidebar>.new-collection,.sidebar-bottom{flex-shrink:0}
 .doc-entry{
   height:34px;display:flex;align-items:center;gap:9px;padding:0 10px;
   color:var(--ink-3);border-radius:var(--radius-sm);font-size:12.5px;cursor:pointer;
@@ -379,15 +380,11 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .new-collection .ico{width:13px;height:13px;flex:none}
 .new-collection:hover{background:var(--accent-soft);color:var(--accent-hover)}
 .new-collection:hover .ico{color:var(--accent)}
-/* Theme toggle in sidebar */
-.theme-toggle{justify-content:flex-start;padding:0 10px;margin:4px 0 2px;gap:9px;font-size:12px;font-weight:500}
-.theme-label{font-size:12px;font-weight:500}
-
 .settings-link{border-top:1px solid var(--line);border-radius:0;margin:0;padding:8px 11px 0}
 
-/* Theme toggle */
+/* Icon-only theme toggle in the top bar */
 .theme-toggle{
-  border:0;background:transparent;color:var(--ink-3);height:30px;min-width:30px;
+  border:0;background:transparent;color:var(--ink-3);height:30px;min-width:30px;padding:0;margin:0;
   border-radius:var(--radius-sm);display:inline-flex;align-items:center;justify-content:center;
   transition:all .15s var(--ease);
 }
@@ -1038,7 +1035,7 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
   }
   .sidebar.open:not(.collapsed){left:0}
   .sidebar.open.collapsed{left:0}
-  .sidebar.collapsed{width:260px!important;min-width:0!important;flex:0 0 260px!important;padding:20px 14px 14px;border-right:1px solid var(--line);overflow-y:auto;visibility:visible}
+  .sidebar.collapsed{width:260px!important;min-width:0!important;flex:0 0 260px!important;padding:20px 14px 14px;border-right:1px solid var(--line);overflow:hidden;visibility:visible}
   .sidebar-resizer{display:none}
   .sidebar-collapse{display:none}
   .app-shell.sidebar-hidden .sidebar-reveal{display:none}
@@ -1109,7 +1106,7 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
   .toast-undo{min-height:30px;padding:0 8px}
 }
 @media(max-height:520px) and (max-width:700px){
-  .sidebar{height:100vh;overflow-y:auto}
+  .sidebar{height:100vh;overflow:hidden}
   .welcome{padding-top:20px;padding-bottom:20px}
   .panes{height:clamp(200px,54vh,600px)}
   .editor-view.fullscreen .panes{height:clamp(200px,70vh,800px)}

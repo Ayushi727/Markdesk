@@ -681,8 +681,7 @@ function setTheme(theme){
   else{document.documentElement.removeAttribute('data-theme');try{localStorage.setItem('markdesk-theme','light')}catch(e){}}
   const isDark=document.documentElement.hasAttribute('data-theme');
   document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.content=isDark?'#0F0F14':'#FFFFFF');
-  const label=$('.theme-label');if(label)label.textContent=isDark?'Light mode':'Dark mode';
-  const btn=$('#themeToggle');if(btn)btn.title=isDark?'Switch to light mode':'Switch to dark mode';
+  const btn=$('#themeToggle');if(btn){btn.title=isDark?'Switch to light mode':'Switch to dark mode';btn.setAttribute('aria-label',btn.title)}
 }
 const storedTheme=localStorage.getItem('markdesk-theme');
 if(storedTheme)setTheme(storedTheme);

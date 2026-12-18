@@ -557,22 +557,29 @@ $('#libraryList').addEventListener('drop', async e => {
     filterLibrary();
   });
 });
-// Move a sidebar document between collections, with an undo that resolves the refreshed record.
+// Move a sidebar document between collections, updating the view before IndexedDB persistence.
 async function moveSidebarDocument(id,targetCollectionId){
   const doc=docs.find(d=>d.id===id);if(!doc)return false;
   const previousCollectionId=doc.collectionId||null,target=targetCollectionId||null;
   if(previousCollectionId===target)return false;
   doc.collectionId=target;
-  if(!await putDocs([id])){doc.collectionId=previousCollectionId;return false}
   if(target)expandedCollections.add(target);
-  await loadAll();
-  toastAction(`Moved "${doc.title}" ${target?'to this collection':'out of its collection'}`,'Undo',async()=>{
+  renderSidebar();
+  let writePromise;
+  const undoMove=async()=>{
+    await writePromise;
     const live=docs.find(d=>d.id===id);if(!live)return;
-    const movedCollectionId=live.collectionId||null;live.collectionId=previousCollectionId;
-    if(!await putDocs([id])){live.collectionId=movedCollectionId;return}
+    const movedCollectionId=live.collectionId||null;if(movedCollectionId===previousCollectionId)return;
+    live.collectionId=previousCollectionId;
     if(previousCollectionId)expandedCollections.add(previousCollectionId);
-    await loadAll();
-  });
+    renderSidebar();
+    if(!await putDocs([id])){live.collectionId=movedCollectionId;renderSidebar();toast('Could not undo the document move');return}
+    try{await loadAll()}catch(error){console.error('Undid move but sidebar refresh failed',error);renderSidebar()}
+  };
+  toastAction(`Moved "${doc.title}" ${target?'to this collection':'out of its collection'}`,'Undo',undoMove);
+  writePromise=putDocs([id]);
+  if(!await writePromise){const live=docs.find(d=>d.id===id);if(live)live.collectionId=previousCollectionId;renderSidebar();toast('Could not save the document move');return false}
+  try{await loadAll()}catch(error){console.error('Saved move but sidebar refresh failed',error);renderSidebar();toast('Move saved, but the sidebar could not refresh. Reload to verify it.')}
   return true;
 }
 let sidebarPointerDrag=null,suppressSidebarClick=false;

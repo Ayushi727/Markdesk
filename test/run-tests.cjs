@@ -125,6 +125,16 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
+test('sidebar collections start collapsed and expand for the active document', () => {
+  assert.match(app, /expandedCollections=new Set\(\)/);
+  const sidebar = section(app, 'function renderSidebar(){', '\nfunction toggleSidebarCollection');
+  assert.match(sidebar, /expanded=expandedCollections\.has\(c\.id\)/);
+  assert.match(sidebar, /const children=expanded\?/);
+  assert.match(sidebar, /aria-expanded="\$\{expanded\}"/);
+  const openDoc = section(app, 'async function openDoc(id){', '\nfunction setPaneMode');
+  assert.match(openDoc, /if\(d\.collectionId\)expandedCollections\.add\(d\.collectionId\)/);
+});
+
 test('collection new-document menu handles clicks on nested button content', () => {
   const source = section(app, 'function addDocumentsToCollection(colId,trigger){', '\nfunction collectionDeleteConfirm');
   assert.match(source, /e\.target\.closest\('#colNewBlankDoc'\)/);

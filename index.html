@@ -86,7 +86,7 @@
     }
   </style>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="revamp.css">
+  <link rel="stylesheet" href="revamp.css?v=ambient-field-v2">
   <script>(function(){try{const saved=localStorage.getItem('markdesk-theme');if(saved==='dark'||(saved!=='light'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','dark')}catch(e){if(window.matchMedia?.('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark')}})();</script>
 </head>
 <body>
@@ -155,7 +155,6 @@
     <header class="topbar"><button class="icon-button menu-toggle" id="menuToggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg class="ico"><use href="#i-menu"/></svg></button><button class="icon-button journey-back hidden" id="journeyBack" type="button" aria-label="Back" title="Back"><svg class="ico"><use href="#i-chevron-left"/></svg></button><div class="breadcrumbs"><button class="crumb-home" id="backHome">Workspace</button><span class="crumb-sep">/</span><b id="crumbTitle">Capture</b><span id="saveState" class="save-state"><i></i></span></div><div class="top-actions"><span class="local-status"><i></i> On this device</span><button class="icon-button" id="searchOpen" title="Search documents (/)" aria-label="Search documents"><svg class="ico"><use href="#i-search"/></svg></button><button class="theme-toggle icon-button" id="themeToggle" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false"><svg class="ico ico-moon"><use href="#i-moon"/></svg><svg class="ico ico-sun"><use href="#i-sun"/></svg></button></div></header>
     <section class="content" id="content">
       <div class="welcome" id="welcome">
-        <div class="welcome-ambient" aria-hidden="true"><canvas id="welcomeScene" aria-hidden="true"></canvas><span class="ambient-fallback"></span></div>
         <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>A CLEARER PLACE FOR YOUR IDEAS</div>
         <h1>Turn rough material<br><em>into ready-to-use Markdown.</em></h1>
         <p>Paste notes, copied web pages, tables, or files. Get clean, editable Markdown with a live preview—then organize, export, or share a read-only snapshot. Your library stays on this device unless you choose to share.</p>
@@ -189,6 +188,6 @@
 <div class="menu-pop hidden" id="editorActionsMenu"><button data-editor-action="copy"><svg class="ico"><use href="#i-copy"/></svg>Copy Markdown</button><button data-editor-action="validate"><svg class="ico"><use href="#i-check"/></svg>Check document</button><button data-editor-action="links"><svg class="ico"><use href="#i-link"/></svg>Extract links</button><button data-editor-action="toc"><svg class="ico"><use href="#i-list"/></svg>Copy table of contents</button><button data-editor-action="merge"><svg class="ico"><use href="#i-merge"/></svg>Merge saved documents</button><button data-editor-action="table"><svg class="ico"><use href="#i-table"/></svg>Convert pasted CSV</button><button data-editor-action="import"><svg class="ico"><use href="#i-upload"/></svg>Add files to this document</button></div>
 <script src="pdf-export.js"></script>
 <script src="app.js?v=product-copy-v1"></script>
-<script type="module" src="ambient.js?v=three-ambient-v1"></script>
+<script type="module" src="ambient.js?v=ambient-field-v2"></script>
 </body>
 </html>

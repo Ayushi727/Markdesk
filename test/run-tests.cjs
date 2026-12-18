@@ -169,21 +169,20 @@ test('Workspace navigation returns to the capture home and honors pending-save f
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });
 
-test('workspace ambient uses a multi-element Three.js scene with a static reduced-motion fallback', () => {
+test('workspace uses a cursor-reactive abstract backdrop without object imagery', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const ambient = fs.readFileSync(path.join(root, 'ambient.js'), 'utf8');
-  assert.match(html, /id=\"welcomeScene\"/);
   assert.match(html, /type=\"module\" src=\"ambient\.js/);
-  assert.match(design, /font-family:'Fraunces'/);
-  assert.match(design, /\.welcome-ambient canvas/);
-  assert.match(design, /\.ambient-fallback/);
-  assert.match(ambient, /from '\.\/vendor\/three\.module\.js'/);
-  assert.match(ambient, /TorusKnotGeometry/);
-  assert.match(ambient, /makeCard/);
-  assert.match(ambient, /prefers-reduced-motion/);
+  assert.doesNotMatch(html, /welcomeScene|welcome-ambient|ambient-fallback/);
+  assert.match(design, /radial-gradient\(520px circle at var\(--pointer-x\) var\(--pointer-y\)/);
+  assert.match(design, /\.welcome\.is-interacting::before/);
+  assert.match(design, /prefers-reduced-motion:reduce/);
+  assert.match(ambient, /pointermove/);
   assert.match(ambient, /requestAnimationFrame/);
-  assert.match(ambient, /MutationObserver/);
+  assert.match(ambient, /prefers-reduced-motion/);
+  assert.match(ambient, /--pointer-x/);
+  assert.doesNotMatch(ambient, /three\.module|TorusKnotGeometry|makeCard/);
 });
 
 test('cross-tab document writes reject stale revisions without replacing newer data', async () => {
@@ -786,7 +785,7 @@ test('Vercel builds the static site, exposes the share API, and rewrites short l
   const result = spawn(process.execPath, ['build.mjs'], { cwd: root, stdio: 'ignore' });
   const [code] = await once(result, 'exit');
   assert.equal(code, 0);
-  for (const file of ['index.html', 'styles.css', 'revamp.css', 'app.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
+  for (const file of ['index.html', 'styles.css', 'revamp.css', 'app.js', 'ambient.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
     assert.ok(fs.existsSync(path.join(root, 'dist', file)), `missing build output: ${file}`);
   }
   for (const file of ['server.mjs', 'README.md', 'package.json', 'test/run-tests.cjs']) {
@@ -819,8 +818,8 @@ test('static server allows app files but hides repository helpers and rejects ba
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
   assert.equal((await fetch(`${base}/revamp.css`)).status, 200);
   assert.equal((await fetch(`${base}/ambient.js`)).status, 200);
-  assert.equal((await fetch(`${base}/vendor/three.module.js`)).status, 200);
-  assert.equal((await fetch(`${base}/vendor/three.core.js`)).status, 200);
+  assert.equal((await fetch(`${base}/vendor/three.module.js`)).status, 404);
+  assert.equal((await fetch(`${base}/vendor/three.core.js`)).status, 404);
   assert.equal((await fetch(`${base}/assets/Fraunces-Variable.woff2`)).status, 200);
   assert.equal((await fetch(`${base}/s/AAAAAAAAAAAAAAAAAAAAAA`)).status, 200);
   assert.equal((await fetch(`${base}/api/share?id=invalid`)).status, 400);

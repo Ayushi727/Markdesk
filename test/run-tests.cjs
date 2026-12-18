@@ -134,6 +134,22 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
+test('workspace layout stays fluid and theme follows system preference safely', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  assert.match(html, /matchMedia\?\.\('\(prefers-color-scheme: dark\)'\)/);
+  assert.match(html, /aria-pressed="false"/);
+  assert.match(design, /\.content\{width:100%;max-width:none/);
+  assert.match(design, /scrollbar-width:none/);
+  assert.match(design, /100dvh/);
+  assert.match(design, /@media\(max-width:480px\)/);
+  assert.match(app, /function readThemePreference\(\)\{try\{return localStorage\.getItem\('markdesk-theme'\)\}catch\{return null\}\}/);
+  assert.match(app, /getComputedStyle\(document\.documentElement\)\.getPropertyValue\('--bg'\)/);
+  assert.match(app, /themeMedia\?\.addEventListener\?\.\('change'/);
+  assert.match(app, /if\(persist\)\{followSystemTheme=false/);
+  assert.match(app, /if\(followSystemTheme\)setTheme\(e\.matches\?'dark':'light',false\)/);
+});
+
 test('sidebar document dragging uses pointer capture across input types and preserves external drops', async () => {
   const source = section(app, '// Move a sidebar document between collections', "$('#bulkDelete')");
   const sidebarMarkup = section(app, 'function renderSidebar(', '\nfunction toggleSidebarCollection');
@@ -318,7 +334,7 @@ test('Vercel is configured to deploy only the generated static site', async () =
   const result = spawn(process.execPath, ['build.mjs'], { cwd: root, stdio: 'ignore' });
   const [code] = await once(result, 'exit');
   assert.equal(code, 0);
-  for (const file of ['index.html', 'styles.css', 'app.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
+  for (const file of ['index.html', 'styles.css', 'revamp.css', 'app.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
     assert.ok(fs.existsSync(path.join(root, 'dist', file)), `missing build output: ${file}`);
   }
   for (const file of ['server.mjs', 'README.md', 'package.json', 'test/run-tests.cjs']) {
@@ -349,6 +365,7 @@ test('static server allows app files but hides repository helpers and rejects ba
   const base = `http://127.0.0.1:${port}`;
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
+  assert.equal((await fetch(`${base}/revamp.css`)).status, 200);
   assert.equal((await fetch(`${base}/package.json`)).status, 404);
   assert.equal((await fetch(`${base}/test/run-tests.cjs`)).status, 404);
   assert.equal((await fetch(base, { method: 'POST' })).status, 405);

@@ -765,15 +765,22 @@ $('#shareExit').onclick=exitSharedView;
 $$('.pane-switch [data-pane]').forEach(b=>b.onclick=()=>setPaneMode(b.dataset.pane));
 let editorViewportIsNarrow=window.matchMedia('(max-width: 950px)').matches;
 window.addEventListener('resize',()=>{const narrow=window.matchMedia('(max-width: 950px)').matches;if(narrow===editorViewportIsNarrow)return;editorViewportIsNarrow=narrow;if(sharedView)return;const mode=$('#panes').classList.contains('mode-preview')?'preview':narrow?'editor':'split';setPaneMode(mode)});
-function setTheme(theme){
-  if(theme==='dark'){document.documentElement.setAttribute('data-theme','dark');try{localStorage.setItem('markdesk-theme','dark')}catch(e){}}
-  else{document.documentElement.removeAttribute('data-theme');try{localStorage.setItem('markdesk-theme','light')}catch(e){}}
-  const isDark=document.documentElement.hasAttribute('data-theme');
-  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.content=isDark?'#0F0F14':'#FFFFFF');
-  const btn=$('#themeToggle');if(btn){btn.title=isDark?'Switch to light mode':'Switch to dark mode';btn.setAttribute('aria-label',btn.title)}
+function readThemePreference(){try{return localStorage.getItem('markdesk-theme')}catch{return null}}
+let followSystemTheme=false;
+function setTheme(theme,persist=true){
+  const isDark=theme==='dark';
+  if(isDark)document.documentElement.setAttribute('data-theme','dark');
+  else document.documentElement.removeAttribute('data-theme');
+  if(persist){followSystemTheme=false;try{localStorage.setItem('markdesk-theme',isDark?'dark':'light')}catch(e){}}
+  const color=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{m.content=color|| (isDark?'#131319':'#fbfaf7')});
+  const btn=$('#themeToggle');if(btn){btn.title=isDark?'Switch to light mode':'Switch to dark mode';btn.setAttribute('aria-label',btn.title);btn.setAttribute('aria-pressed',String(isDark))}
 }
-const storedTheme=localStorage.getItem('markdesk-theme');
-if(storedTheme)setTheme(storedTheme);
+const storedTheme=readThemePreference();
+const themeMedia=window.matchMedia?.('(prefers-color-scheme: dark)');
+followSystemTheme=storedTheme!=='dark'&&storedTheme!=='light';
+setTheme(storedTheme==='dark'||(followSystemTheme&&themeMedia?.matches)?'dark':'light',false);
+if(followSystemTheme)themeMedia?.addEventListener?.('change',e=>{if(followSystemTheme)setTheme(e.matches?'dark':'light',false)});
 const themeToggleBtn=$('#themeToggle');
 if(themeToggleBtn)themeToggleBtn.onclick=()=>setTheme(document.documentElement.hasAttribute('data-theme')?'light':'dark');
 

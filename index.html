@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#fbfaf7">
   <!-- Brand assets (from markdesk-brand-assets pack) -->
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="icon" href="assets/favicon.ico" sizes="any">
@@ -78,7 +78,8 @@
     }
   </style>
   <link rel="stylesheet" href="styles.css">
-  <script>(function(){try{if(localStorage.getItem('markdesk-theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}})();</script>
+  <link rel="stylesheet" href="revamp.css">
+  <script>(function(){try{const saved=localStorage.getItem('markdesk-theme');if(saved==='dark'||(saved!=='light'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','dark')}catch(e){if(window.matchMedia?.('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark')}})();</script>
 </head>
 <body>
 <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -143,13 +144,13 @@
   </aside>
   <button class="sidebar-reveal icon-button" id="sidebarReveal" type="button" title="Show sidebar" aria-label="Show sidebar"><svg class="ico"><use href="#i-sidebar"/></svg></button>
   <main class="main">
-    <header class="topbar"><button class="icon-button menu-toggle" id="menuToggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg class="ico"><use href="#i-menu"/></svg></button><button class="icon-button journey-back hidden" id="journeyBack" type="button" aria-label="Back" title="Back"><svg class="ico"><use href="#i-chevron-left"/></svg></button><div class="breadcrumbs"><button class="crumb-home" id="backHome">Workspace</button><span class="crumb-sep">/</span><b id="crumbTitle">Capture</b><span id="saveState" class="save-state"><i></i></span></div><div class="top-actions"><button class="icon-button" id="searchOpen" title="Search documents (/)" aria-label="Search documents"><svg class="ico"><use href="#i-search"/></svg></button><button class="theme-toggle icon-button" id="themeToggle" title="Switch to dark mode" aria-label="Switch to dark mode"><svg class="ico ico-moon"><use href="#i-moon"/></svg><svg class="ico ico-sun"><use href="#i-sun"/></svg></button></div></header>
+    <header class="topbar"><button class="icon-button menu-toggle" id="menuToggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg class="ico"><use href="#i-menu"/></svg></button><button class="icon-button journey-back hidden" id="journeyBack" type="button" aria-label="Back" title="Back"><svg class="ico"><use href="#i-chevron-left"/></svg></button><div class="breadcrumbs"><button class="crumb-home" id="backHome">Workspace</button><span class="crumb-sep">/</span><b id="crumbTitle">Capture</b><span id="saveState" class="save-state"><i></i></span></div><div class="top-actions"><span class="local-status"><i></i> On this device</span><button class="icon-button" id="searchOpen" title="Search documents (/)" aria-label="Search documents"><svg class="ico"><use href="#i-search"/></svg></button><button class="theme-toggle icon-button" id="themeToggle" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false"><svg class="ico ico-moon"><use href="#i-moon"/></svg><svg class="ico ico-sun"><use href="#i-sun"/></svg></button></div></header>
     <section class="content" id="content">
       <div class="welcome" id="welcome">
-        <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>YOUR NOTES, EXCELLENTLY ORGANIZED</div>
-        <h1>Clean Markdown, effortlessly.<br><em>Your ideas, perfectly formatted.</em></h1>
-        <p>Paste anything — text, rich content, HTML, tables — and watch MarkDesk transform it into clean, structured Markdown. Everything stays on this device, organized in collections.</p>
-        <div class="capture-box" id="dropZone"><textarea id="captureInput" placeholder="Paste text, rich content, HTML, tables…" aria-label="Paste content to capture"></textarea><div class="capture-bottom"><span><span class="keycap">⌘</span><span class="keycap">V</span> to paste · or drop a file</span><button class="button primary" id="startEditing">Start with this <svg class="ico"><use href="#i-share"/></svg></button></div></div>
+        <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>A CLEARER PLACE FOR YOUR IDEAS</div>
+        <h1>Good thoughts.<br><em>Better organized.</em></h1>
+        <p>Turn rough notes, copied pages, and scattered files into clean Markdown you can actually use. Your library stays private, right here on this device.</p>
+        <div class="capture-box" id="dropZone"><textarea id="captureInput" placeholder="Paste a note, copied page, table, or anything you want to keep…" aria-label="Paste content to capture"></textarea><div class="capture-bottom"><span><span class="keycap">⌘</span><span class="keycap">V</span> to paste <span class="capture-or">·</span> or drop a file</span><button class="button primary" id="startEditing">Make it Markdown <svg class="ico"><use href="#i-share"/></svg></button></div></div>
         <div class="quick-row"><button class="quick-action" id="sampleBtn"><span class="quick-icon"><svg class="ico"><use href="#i-wand"/></svg></span><span><b>Try a sample</b><small>See MarkDesk in action</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importAction"><span class="quick-icon"><svg class="ico"><use href="#i-upload"/></svg></span><span><b>Import files</b><small>Combine files into one document</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importUrlAction"><span class="quick-icon"><svg class="ico"><use href="#i-link"/></svg></span><span><b>Import from URL</b><small>Bring in a public file link</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="mergeAction"><span class="quick-icon"><svg class="ico"><use href="#i-copy"/></svg></span><span><b>Combine documents</b><small>Make one, keep the originals</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button></div>
         <div class="recent-heading"><span>Recently opened <span id="recentCount" class="recent-count">0</span></span><button id="seeAll">See all <svg class="ico"><use href="#i-arrow-right"/></svg></button></div>
         <div class="recent-grid" id="recentGrid"></div>

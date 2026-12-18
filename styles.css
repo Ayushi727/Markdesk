@@ -885,6 +885,8 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 #shareBanner:not(.hidden){animation:viewIn .25s var(--ease)}
 .shared-banner small{display:block;font-size:11px;color:#fff;margin-top:2px;font-weight:400}
 .shared-banner .button{height:28px;flex:none;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:var(--radius-sm)}
+.shared-banner-actions{display:flex;align-items:center;gap:8px;flex:none}
+@media(max-width:700px){.shared-banner{align-items:flex-start;flex-direction:column}.shared-banner-actions{width:100%;justify-content:flex-end}}
 
 /* ====== Motion ====== */
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}

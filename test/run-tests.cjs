@@ -454,7 +454,7 @@ test('document titles are used as export filenames, not injected into export con
 });
 
 test('Move to offers existing collections and a working inline Quick create for one or many documents', () => {
-  const moveMenu = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection(ids)');
+  const moveMenu = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
   const bulk = section(app, "$('#bulkMove').onclick=", "$('#renameCollection').onclick=");
   const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
   assert.match(moveMenu, /data-set-col=/);
@@ -466,7 +466,32 @@ test('Move to offers existing collections and a working inline Quick create for 
   assert.match(bulk, /openMoveToMenu\(\[\.\.\.selected\]/);
   assert.match(sidebarMenu, /Move to/);
   assert.match(sidebarMenu, /moveDocCollection/);
+  assert.match(sidebarMenu, /chooseCollection\(id,anchor\)/);
   assert.doesNotMatch(sidebarMenu, /deleteDoc/);
+});
+
+test('Move to files an unfiled single document through the same persisted path and supports undo', async () => {
+  const moveSource = section(app, 'async function moveDocumentsToCollection(ids,collectionId){', '\nfunction openMoveToMenu');
+  const sidebarMenu = section(app, 'function showDocMenu(id,trigger){', '\nfunction chooseCollection');
+  const moveMenu = section(app, 'function openMoveToMenu(ids,trigger){', '\nfunction quickCreateCollection');
+  const doc = { id: 'd1', title: 'Note', content: 'Keep this body', collectionId: null };
+  const actions = [];
+  const move = new Function('docs','collections','currentId','sharedView','flushPendingSave','persist','closePopover','toastAction','activeView','renderLibrary', `${moveSource};return moveDocumentsToCollection;`)(
+    [doc], [{ id: 'c1', name: 'Research' }], null, false, async () => true,
+    async d => { actions.push({ type: 'persist', id: d.id, collectionId: d.collectionId }); return true; },
+    () => actions.push({ type: 'close' }),
+    (message, label, undo) => actions.push({ type: 'toast', message, label, undo }),
+    'documents', () => actions.push({ type: 'render' })
+  );
+  assert.match(sidebarMenu, /chooseCollection\(id,anchor\)/);
+  assert.match(moveMenu, /targets\.length===1\?'MOVE TO'/);
+  assert.doesNotMatch(app, /data-doc-file|data-file-col|File under…/);
+  assert.equal(await move(['d1'], 'c1'), true);
+  assert.equal(doc.collectionId, 'c1');
+  assert.deepEqual(actions.find(action => action.type === 'persist'), { type: 'persist', id: 'd1', collectionId: 'c1' });
+  await actions.find(action => action.type === 'toast').undo();
+  assert.equal(doc.collectionId, null);
+  assert.equal(actions.filter(action => action.type === 'persist').length, 2);
 });
 
 test('Quick create suggests the next unused collection number and allows custom naming before creation', () => {

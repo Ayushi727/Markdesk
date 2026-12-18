@@ -225,8 +225,8 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 .col-chip,:root[data-theme="dark"] .col-chip{color:var(--ink-2);}
 /* Keyboard-visible controls and comfortable pointer targets. */
 .doc-entry .doc-name{appearance:none;border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;}
-.doc-entry .doc-more:focus-visible,.doc-entry .doc-file:focus-visible{opacity:1;}
-.doc-entry .doc-more,.doc-entry .doc-file{min-width:28px;min-height:28px;display:grid;place-items:center;padding:0;}
+.doc-entry .doc-more:focus-visible{opacity:1;}
+.doc-entry .doc-more{min-width:28px;min-height:28px;display:grid;place-items:center;padding:0;}
 .doc-group-actions button{width:28px;height:28px;}
 .row-actions button{min-width:28px;min-height:28px;justify-content:center;}
 .icon-button.small{min-width:24px;height:24px;}

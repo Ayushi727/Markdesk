@@ -219,8 +219,7 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
   border-radius:4px;display:grid;place-items:center;cursor:pointer;
   opacity:0;transition:all .15s var(--ease);
 }
-.doc-group:hover .doc-group-actions button,.doc-group-actions button:focus{opacity:1}
-.doc-group-actions button[data-col-delete]{opacity:1;color:var(--ink-3)}
+.doc-group-label:hover .doc-group-actions button,.doc-group-actions button:focus{opacity:1}
 @media(hover:none){.doc-group-actions button{opacity:1}}
 .doc-group-actions button .ico{width:11px;height:11px}
 .doc-group-actions button:hover{background:var(--bg-soft);color:var(--ink)}

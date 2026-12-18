@@ -1,0 +1,17 @@
+﻿    <style>
+      @font-face {
+        font-family: 'DM Sans';
+        src: url('assets/DM-Sans-Variable.ttf') format('truetype');
+        font-weight: 400 700;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'DM Mono';
+        src: url('assets/DM-Sans-Variable.ttf') format('truetype');
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+        font-variation-settings: 'wght' 400;
+      }
+    </style>

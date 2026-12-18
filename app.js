@@ -1,0 +1,609 @@
+/* MarkDesk: local-first Markdown workbench. */
+(()=>{'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const DB='markdesk', VERSION=3, STORE='documents', CSTORE='collections'; /* Database name for MarkDesk */
+let db,currentId=null,docs=[],collections=[],timer,undoStack=[],redoStack=[],savedState='',selected=new Set(),activeView='workspace',mergeOrder=[],mergeSelection=new Set(),importMode='combine',sharedView=false,sharedDoc=null,navigationStack=[],restoringNavigation=false,activeURLImportController=null;
+const welcome=$('#welcome'),editorView=$('#editorView'),libraryView=$('#libraryView'),settingsView=$('#settingsView'),editor=$('#editor'),toastEl=$('#toast');
+function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB,VERSION);req.onupgradeneeded=(e)=>{const d=req.result;if(!d.objectStoreNames.contains(STORE)){const s=d.createObjectStore(STORE,{keyPath:'id'});s.createIndex('updated','updated')}if(!d.objectStoreNames.contains(CSTORE))d.createObjectStore(CSTORE,{keyPath:'id'})};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=(e)=>{reject(e.target.error)}})}
+function request(store,mode,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode),s=tx.objectStore(store);let result;try{result=fn(s)}catch(e){reject(e);return}tx.oncomplete=()=>resolve(result?.result);tx.onerror=()=>reject(tx.error)})}
+async function loadAll(){docs=await request(STORE,'readonly',s=>s.getAll())||[];collections=await request(CSTORE,'readonly',s=>s.getAll())||[];docs.sort((a,b)=>b.updated-a.updated);renderSidebar();if(currentId&&!docs.some(d=>d.id===currentId))currentId=null;renderRecent()}
+function toast(s){toastEl.classList.remove('has-action');toastEl.textContent=s;toastEl.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>toastEl.classList.remove('show'),2400)}
+function toastAction(msg,label,fn){clearTimeout(toast._t);const text=document.createElement('span');text.textContent=msg;text.style.minWidth='0';text.style.overflowWrap='anywhere';const b=document.createElement('button');b.type='button';b.className='toast-undo';b.textContent=label;b.onclick=()=>{toastEl.classList.remove('show','has-action');fn()};toastEl.replaceChildren(text,b);toastEl.classList.add('show','has-action');toast._t=setTimeout(()=>toastEl.classList.remove('show','has-action'),6500)}
+function colHue(c){let h=7;const s=(c&&c.id)||'';for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%360;return h}
+function relTime(ts){const s=(Date.now()-ts)/1e3;if(s<60)return'just now';const m=s/60;if(m<60)return Math.floor(m)+' min ago';const hr=m/60;if(hr<24)return Math.floor(hr)+' hr ago';const d=hr/24;if(d<7)return Math.floor(d)+' day ago';return new Date(ts).toLocaleDateString()}
+function putDocs(ids){return request(STORE,'readwrite',s=>ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)s.put(d)}))}
+function esc(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function slug(s){return s.toLowerCase().trim().replace(/[^\p{L}\p{N} -]/gu,'').replace(/\s+/g,'-')||'section'}
+function safeURL(u){return /^(https?:|mailto:|tel:|\/|#)/i.test(u)||! /^[a-z][a-z0-9+.-]*:/i.test(u)}
+function inline(s){let t=esc(s);t=t.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+|[^\s)]+)(?:\s+"([^"]*)")?\)/g,(_,a,u)=>safeURL(u)?`<a class="image-reference" href="${esc(u)}" target="_blank" rel="noopener noreferrer">▧ ${a||'Open referenced image'}</a>`:(a||'Image'));t=t.replace(/\[([^\]]+)\]\(([^\s)]+)(?:\s+"([^"]*)")?\)/g,(_,a,u,title)=>safeURL(u)?`<a href="${esc(u)}"${title?` title="${esc(title)}"`:''} target="_blank" rel="noopener noreferrer">${a}</a>`:a);t=t.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*|__(.+?)__/g,'<strong>$1$2</strong>').replace(/\*(.+?)\*|_(.+?)_/g,'<em>$1$2</em>').replace(/~~(.+?)~~/g,'<del>$1</del>');return t}
+function renderMD(src){const lines=src.replace(/\r\n?/g,'\n').split('\n'),out=[];let i=0;while(i<lines.length){let l=lines[i];if(!l.trim()){i++;continue}if(/^\s*(```|~~~)/.test(l)){const m=l.match(/^\s*(```|~~~)\s*([^\s]*)/),mark=m[1],lang=m[2];i++;let code=[];while(i<lines.length&&!new RegExp('^\\s*'+mark).test(lines[i]))code.push(lines[i++]);if(i<lines.length)i++;out.push(`<pre><code${lang?` class="language-${esc(lang)}"`:''}>${esc(code.join('\n'))}</code></pre>`);continue}if(/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(l)){out.push('<hr>');i++;continue}const hm=l.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);if(hm){let n=hm[1].length,t=hm[2];out.push(`<h${n} id="${slug(t.replace(/[`*_]/g,''))}">${inline(t)}</h${n}>`);i++;continue}if(i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const cells=x=>x.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());const heads=cells(l);i+=2;let rows=[];while(i<lines.length&&lines[i].includes('|'))rows.push(cells(lines[i++]));out.push(`<table><thead><tr>${heads.map(c=>`<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${heads.map((_,j)=>`<td>${inline(r[j]||'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`);continue}if(/^\s*>/.test(l)){let q=[];while(i<lines.length&&/^\s*>/.test(lines[i]))q.push(lines[i++].replace(/^\s*>\s?/,''));out.push(`<blockquote>${renderMD(q.join('\n'))}</blockquote>`);continue}if(/^\s*(?:[-+*]|\d+[.)])\s+/.test(l)){const first=!!l.match(/^\s*\d+[.)]/),tag=first?'ol':'ul',items=[];let base=(l.match(/^\s*/)||[''])[0].length;while(i<lines.length){let m=lines[i].match(/^(\s*)([-+*]|\d+[.)])\s+(.*)$/);if(!m||m[1].length<base)break;if(m[1].length>base&&items.length){items[items.length-1]+= '\n'+lines[i++];continue}items.push(m[3]);i++}out.push(`<${tag}>${items.map(x=>{const task=x.match(/^\[([ xX])\]\s*(.*)$/);return `<li>${task?`<input type="checkbox" disabled ${task[1].toLowerCase()==='x'?'checked':''}> `:''}${inline(task?task[2]:x)}</li>`}).join('')}</${tag}>`);continue}if(/^\s*</.test(l)&&/<\/?(?:div|p|h[1-6]|ul|ol|li|table|blockquote|pre|br)\b/i.test(l)){let html=[];while(i<lines.length&&lines[i].trim())html.push(lines[i++]);out.push(sanitizeHTML(html.join('\n')));continue}let p=[l.trim()];i++;while(i<lines.length&&lines[i].trim()&&!/^\s*(#{1,6}\s|>|```|~~~|[-+*]\s|\d+[.)]\s|\|)/.test(lines[i]))p.push(lines[i++].trim());out.push(`<p>${inline(p.join(' '))}</p>`)}return out.join('\n')}
+function sanitizeHTML(s){const d=new DOMParser().parseFromString(s,'text/html');d.querySelectorAll('script,style,link,meta,base,iframe,object,embed,form,audio,video,source,track,svg,math').forEach(x=>x.remove());d.querySelectorAll('*').forEach(el=>[...el.attributes].forEach(a=>{if(/^on/i.test(a.name)||a.name==='style'||['src','srcset','poster'].includes(a.name.toLowerCase())||(a.name.toLowerCase()==='href'&&!safeURL(a.value)))el.removeAttribute(a.name)}));d.querySelectorAll('img').forEach(img=>{const a=d.createElement('span');a.textContent='▧ '+(img.alt||'Image');img.replaceWith(a)});return d.body.innerHTML}
+function htmlToMD(html){const d=new DOMParser().parseFromString(html,'text/html');d.querySelectorAll('script,style,iframe,svg,nav,footer,header').forEach(e=>e.remove());function node(n){if(n.nodeType===3)return n.nodeValue.replace(/\s+/g,' ');if(n.nodeType!==1)return '';let tag=n.tagName.toLowerCase(),c=[...n.childNodes].map(node).join('');switch(tag){case'h1':case'h2':case'h3':case'h4':case'h5':case'h6':return '\n'+ '#'.repeat(+tag[1])+' '+c.trim()+'\n\n';case'p':case'div':case'article':case'section':return c.trim()+'\n\n';case'br':return '\n';case'strong':case'b':return '**'+c+'**';case'em':case'i':return '*'+c+'*';case'del':case's':return '~~'+c+'~~';case'a':return '['+c.trim()+']('+(n.getAttribute('href')||'')+')';case'code':return n.parentElement?.tagName.toLowerCase()==='pre'?c:'`'+c+'`';case'pre':return '\n```'+(n.querySelector('code')?.className.match(/language-([\w+-]+)/)?.[1]||'')+'\n'+n.textContent.trim()+'\n```\n\n';case'blockquote':return c.trim().split('\n').map(x=>'> '+x).join('\n')+'\n\n';case'ul':case'ol':return [...n.children].map((li,i)=>(tag==='ol'?(i+1)+'. ':'- ')+node(li).trim().replace(/\n/g,'\n  ')).join('\n')+'\n\n';case'li':return c;case'table':{const rows=[...n.querySelectorAll('tr')].map(r=>[...r.querySelectorAll('th,td')].map(x=>x.textContent.trim().replace(/\|/g,'\\|')));if(!rows.length)return '';return '\n| '+rows[0].join(' | ')+' |\n| '+rows[0].map(()=> '---').join(' | ')+' |\n'+rows.slice(1).map(r=>'| '+r.join(' | ')+' |').join('\n')+'\n\n'}case'hr':return '\n---\n\n';case'img':return '!['+(n.getAttribute('alt')||'')+']('+(n.getAttribute('src')||'')+')';default:return c}}return node(d.body).replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim()}
+function normalize(md,clean=false){let s=md.replace(/\r\n?/g,'\n').replace(/[\u00a0\u2007\u202f]/g,' ').replace(/[ \t]+$/gm,m=>m.length>=2?'  ':'').replace(/^(#{1,6})([^ #\n])/gm,'$1 $2').replace(/^(#{1,6})[ \t]+(.+?)[ \t]*#+[ \t]*$/gm,'$1 $2').replace(/^([ \t]*)(?:\*|\+)([ \t]+)/gm,'$1-$2').replace(/^([ \t]*)(\d+)[)]([ \t]+)/gm,'$1$2.$3').replace(/^([ \t]*(?:[-*+] |\d+\. ).*)\n{2,}(?=[ \t]*(?:[-*+] |\d+\. ))/gm,'$1\n');s=s.replace(/\n{3,}/g,'\n\n').replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g,'');if(!clean)return s+'\n';return s+'\n'}
+function detectAndConvert(text,html){if(html&&/<(h[1-6]|p|ul|ol|table|blockquote|pre|strong|a)\b/i.test(html)){const r=htmlToMD(html);if(r.trim())return r}if(/^\s*<[a-z][\s\S]*>/i.test(text))return htmlToMD(text);const lines=text.trim().split(/\r?\n/);if(lines.length>1){const delimiter=lines.some(x=>x.includes('\t'))?'\t':',';const rows=csvParse(text,delimiter);if(rows.length>1&&rows[0].length>1&&rows.every(r=>r.length===rows[0].length)&&rows[0].every(c=>c.trim()))return csvToMD(text,delimiter)}return text}
+function csvParse(text,delimiter=','){let rows=[],row=[],cell='',q=false;for(let i=0;i<text.length;i++){let c=text[i];if(c==='"'&&q&&text[i+1]==='"'){cell+='"';i++}else if(c==='"')q=!q;else if(c===delimiter&&!q){row.push(cell);cell=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x!==''))rows.push(row);row=[];cell=''}else cell+=c}row.push(cell);if(row.some(x=>x!==''))rows.push(row);return rows}
+function csvToMD(txt,delimiter=','){const rows=csvParse(txt,delimiter);if(!rows.length)return '';let n=Math.max(...rows.map(r=>r.length));const fmt=r=>'| '+Array.from({length:n},(_,i)=>(r[i]||'').replace(/\|/g,'\\|').replace(/\n/g,' ')).join(' | ')+' |';return [fmt(rows[0]),fmt(Array(n).fill('---')),...rows.slice(1).map(fmt)].join('\n')+'\n'}
+function jsonToMarkdown(value){if(value&&typeof value==='object'&&!Array.isArray(value)){if(typeof value.content==='string')return value.content;if(typeof value.markdown==='string')return value.markdown;const blocks=[];for(const [key,v]of Object.entries(value)){blocks.push('## '+key);if(Array.isArray(v))blocks.push(v.map(x=>'- '+(typeof x==='object'?JSON.stringify(x):String(x))).join('\n'));else if(v&&typeof v==='object')blocks.push('```json\n'+JSON.stringify(v,null,2)+'\n```');else blocks.push(String(v??''))}return blocks.join('\n\n')}if(Array.isArray(value))return value.map((x,i)=>'- '+(typeof x==='object'?JSON.stringify(x):String(x))).join('\n');return '```json\n'+JSON.stringify(value,null,2)+'\n```'}
+async function zipEntry(file,entryName){const buffer=await file.arrayBuffer(),view=new DataView(buffer),bytes=new Uint8Array(buffer),decoder=new TextDecoder();let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65558);i--)if(view.getUint32(i,true)===0x06054b50){end=i;break}if(end<0)throw Error('This Office file is not a valid ZIP package.');const count=view.getUint16(end+10,true),directory=view.getUint32(end+16,true);let p=directory;for(let i=0;i<count;i++){if(view.getUint32(p,true)!==0x02014b50)throw Error('Invalid Office file directory.');const method=view.getUint16(p+10,true),compressed=view.getUint32(p+20,true),uncompressed=view.getUint32(p+24,true),nameLen=view.getUint16(p+28,true),extraLen=view.getUint16(p+30,true),commentLen=view.getUint16(p+32,true),local=view.getUint32(p+42,true),name=decoder.decode(bytes.slice(p+46,p+46+nameLen));if(name===entryName){if(uncompressed>25*1024*1024)throw Error('This document is too large to import safely.');const at=local+30+view.getUint16(local+26,true)+view.getUint16(local+28,true),raw=bytes.slice(at,at+compressed);if(method===0)return decoder.decode(raw);if(method!==8)throw Error('This Office file uses an unsupported compression method.');if(!('DecompressionStream'in globalThis))throw Error('This browser cannot unpack Office documents.');const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return decoder.decode(await new Response(stream).arrayBuffer())}p+=46+nameLen+extraLen+commentLen}throw Error(`Missing ${entryName} inside the Office file.`)}
+function docxToMarkdown(xml){const doc=new DOMParser().parseFromString(xml,'application/xml'),all=(el,name)=>[...el.getElementsByTagName('*')].filter(x=>x.localName===name),attr=(el,name)=>[...el.attributes].find(a=>a.localName===name)?.value||'';if(all(doc,'parsererror').length)throw Error('Word document content could not be read.');const body=all(doc,'body')[0];if(!body)throw Error('Word document has no readable body.');const textRun=r=>[...r.childNodes].map(n=>n.localName==='t'?n.textContent:n.localName==='tab'?'\t':n.localName==='br'?'  \n':'').join('');function para(p){const ppr=all(p,'pPr')[0],style=ppr?attr(all(ppr,'pStyle')[0]||{attributes:[]},'val'):'',level=+(style.match(/heading\s*(\d)/i)?.[1]||0),isList=!!(ppr&&all(ppr,'numPr').length),runs=[...p.children].filter(x=>x.localName==='r').map(r=>{let t=textRun(r),props=all(r,'rPr')[0];if(props&&all(props,'b').length)t='**'+t+'**';if(props&&all(props,'i').length)t='*'+t+'*';return t}).join('');return (level?'#'.repeat(level)+' ':isList?'- ':'')+runs.trim()}function table(t){const rows=[...t.children].filter(x=>x.localName==='tr').map(r=>[...r.children].filter(x=>x.localName==='tc').map(c=>all(c,'p').map(para).join(' ').replace(/\|/g,'\\|')));return rows.length?'| '+rows[0].join(' | ')+' |\n| '+rows[0].map(()=> '---').join(' | ')+' |\n'+rows.slice(1).map(r=>'| '+r.join(' | ')+' |').join('\n'):''}return [...body.children].map(n=>n.localName==='p'?para(n):n.localName==='tbl'?table(n):'').filter(Boolean).join('\n\n')}
+async function xlsxToMarkdown(file){
+  const all=(el,name)=>[...el.getElementsByTagName('*')].filter(x=>x.localName===name),attr=(el,name)=>[...el.attributes].find(a=>a.localName===name)?.value||'';
+  const [wb,rels,shared]=await Promise.all([zipEntry(file,'xl/workbook.xml'),zipEntry(file,'xl/_rels/workbook.xml.rels'),zipEntry(file,'xl/sharedStrings.xml').catch(()=> '')]);
+  const wbDoc=new DOMParser().parseFromString(wb,'application/xml'),relDoc=new DOMParser().parseFromString(rels,'application/xml'),sharedDoc=shared?new DOMParser().parseFromString(shared,'application/xml'):null;
+  const strings=sharedDoc?all(sharedDoc,'si').map(si=>all(si,'t').map(t=>t.textContent).join('')):[],targets=new Map(all(relDoc,'Relationship').map(r=>[attr(r,'Id'),attr(r,'Target')]));
+  const sheets=all(wbDoc,'sheet');if(!sheets.length)throw Error('This workbook has no worksheets.');
+  const convertSheet=async sheet=>{const rid=[...sheet.attributes].find(a=>a.localName==='id')?.value,target=targets.get(rid)||'worksheets/sheet1.xml',path=target.startsWith('/')?target.slice(1):target.startsWith('xl/')?target:'xl/'+target,xml=await zipEntry(file,path),doc=new DOMParser().parseFromString(xml,'application/xml');if(all(doc,'parsererror').length)throw Error('Spreadsheet content could not be read.');const rows=all(doc,'row').map(row=>{const cells=[];for(const c of [...row.children].filter(x=>x.localName==='c')){const ref=attr(c,'r'),letters=ref.match(/^[A-Z]+/i)?.[0]||'A';let col=0;for(const ch of letters.toUpperCase())col=col*26+ch.charCodeAt(0)-64;const type=attr(c,'t'),v=all(c,'v')[0]?.textContent||'';cells[col-1]=type==='s'?strings[+v]||'':type==='inlineStr'?all(c,'t').map(t=>t.textContent).join(''):type==='b'?(v==='1'?'TRUE':'FALSE'):v}return cells});if(!rows.length)return '';const width=Math.max(...rows.map(r=>r.length)),fmt=r=>'| '+Array.from({length:width},(_,i)=>(r[i]||'').replace(/\|/g,'\\|').replace(/\n/g,' ')).join(' | ')+' |';return fmt(rows[0])+'\n| '+Array(width).fill('---').join(' | ')+' |\n'+rows.slice(1).map(fmt).join('\n')+'\n'};
+  const output=[];for(const sheet of sheets){const table=await convertSheet(sheet);if(table.trim())output.push(sheets.length>1?'## '+attr(sheet,'name')+'\n\n'+table:table)}if(!output.length)throw Error('No spreadsheet rows were found.');return output.join('\n\n');
+}
+function newDoc(title='Untitled document',content=''){return {id:uid(),title,content,collectionId:null,created:Date.now(),updated:Date.now(),source:null}}
+async function persist(d){try{d.updated=Date.now();await request(STORE,'readwrite',s=>s.put(d));$('#saveState').innerHTML='<i></i>';$('#dirtyDot').classList.remove('on');await loadAll()}catch(e){toast('Could not save locally: '+e.message);$('#saveState').textContent='Save failed'}}
+async function createDocument(content='',title='Untitled document',opts={}){const d=newDoc(title,content);if(opts.collectionId)d.collectionId=opts.collectionId;await request(STORE,'readwrite',s=>s.put(d));await loadAll();openDoc(d.id);return d.id}
+function openDoc(id){const d=docs.find(x=>x.id===id);if(!d)return;if(!restoringNavigation&&(currentId!==id||activeView!=='workspace'))rememberNavigation();currentId=id;exitSharedView();setPaneMode(window.matchMedia('(max-width: 950px)').matches?'editor':'split');showView('workspace',true,true);$('#docTitle').value=d.title;editor.value=d.content;$('#crumbTitle').textContent=d.title;$('#dirtyDot').classList.remove('on');$('#saveState').innerHTML='<i></i>';savedState=d.content;undoStack=[];redoStack=[];renderPreview();updateStats();updateHistoryControls();renderSidebar()}
+function setPaneMode(mode){const panes=$('#panes');panes.classList.remove('mode-split','mode-editor','mode-preview');panes.classList.add('mode-'+mode);$$('.pane-switch [data-pane]').forEach(b=>{const active=b.dataset.pane===mode;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-selected',String(active));if(b.dataset.pane==='editor')b.disabled=sharedView})}
+function exitSharedView(){if(!sharedView)return;sharedView=false;sharedDoc=null;editor.readOnly=false;$('#docTitle').readOnly=false;$('#shareBanner').classList.add('hidden');setPaneMode('split');history.replaceState(null,'',location.pathname+location.search)}
+function rememberNavigation(){navigationStack.push({view:activeView,docId:currentId});try{history.pushState({markdeskRoute:true},'',location.href)}catch{}syncJourneyBack()}
+function syncJourneyBack(){$('#journeyBack').classList.toggle('hidden',navigationStack.length===0)}
+function restoreNavigation(){const previous=navigationStack.pop();if(!previous){syncJourneyBack();return}restoringNavigation=true;const priorDoc=previous.docId&&docs.some(d=>d.id===previous.docId);if(previous.view==='workspace'&&priorDoc)openDoc(previous.docId);else{if(!sharedView){currentId=priorDoc?previous.docId:null;if(previous.view==='workspace')currentId=null}showView(previous.view,true,true)}restoringNavigation=false;syncJourneyBack()}
+function showView(view,preserveDocument=false,skipHistory=false){if(!skipHistory&&!restoringNavigation&&view!==activeView)rememberNavigation();activeView=view;const inEditor=!!currentId||sharedView;if(view==='workspace'&&!preserveDocument){if(!inEditor){currentId=null;$('#crumbTitle').textContent='Capture'}}welcome.classList.toggle('hidden',view!=='workspace'||inEditor);editorView.classList.toggle('hidden',view!=='workspace'||!inEditor);libraryView.classList.toggle('hidden',view!=='documents'&&view!=='collections');settingsView.classList.toggle('hidden',view!=='settings');if(view==='documents'||view==='collections')renderLibrary(view);$$('.nav-item[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===view));syncJourneyBack()}
+function smartDefaultCollectionName(source='New collection'){const clean=(source||'').replace(/^\d+(?:\.\d+)*[.\s:–—]*/,'').replace(/^(?:chapter|section|part)\s*/i,'').replace(/[-—–_:]+$/,'').trim();return clean?clean.slice(0,48)||'New collection':'New collection'}
+function suggestedCollectionName(){if(currentId){const d=docs.find(x=>x.id===currentId);if(d)return smartDefaultCollectionName(d.title)}return ''}
+function renderSidebar(){const list=$('#docList');const entry=d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="doc-entry ${d.id===currentId?'current':''}" data-id="${d.id}" draggable="true" data-draggable-doc="${d.id}" style="--dh:${c?colHue(c):0}"><i class="doc-dot${c?'':' no-col'}"></i><span class="doc-name">${esc(d.title)}</span>${c?'':'<button class="doc-file" data-doc-file="'+d.id+'" title="File under a collection" aria-label="File under a collection"><svg class="ico"><use href="#i-folder"/></svg></button>'}<button class="doc-more" data-doc-menu="${d.id}" aria-label="Options for ${esc(d.title)}" title="Document options"><svg class="ico"><use href="#i-dots"/></svg></button></div>`};let html='';for(const c of collections){const group=docs.filter(d=>d.collectionId===c.id);html+=`<div class="doc-group drop-target" data-drop-target="${c.id}" style="--dh:${colHue(c)}"><div class="doc-group-label"><i></i><span class="col-name" data-col-rename-target="${c.id}">${esc(c.name)}</span><div class="doc-group-actions"><button class="add-doc" data-col-add="${c.id}" title="Add document to collection" aria-label="Add document"><svg class="ico"><use href="#i-plus"/></svg></button><button data-col-rename="${c.id}" title="Rename collection" aria-label="Rename collection"><svg class="ico"><use href="#i-pen"/></svg></button><button class="danger" data-col-del="${c.id}" title="Delete collection" aria-label="Delete collection"><svg class="ico"><use href="#i-trash"/></svg></button></div><small>${group.length}</small></div>`+(group.length?group.map(entry).join(''):'<div class="doc-empty">Empty collection</div>')+`</div>`}const loose=docs.filter(d=>!d.collectionId);if(loose.length)html+=loose.map(entry).join('');list.innerHTML=html||'<div class="empty-state">Your documents will live here.</div>';$('#docCount').textContent=docs.length}
+function showDocMenu(id,trigger){const d=docs.find(x=>x.id===id);if(!d)return;const anchor=trigger||document.querySelector('.doc-more[data-doc-menu="'+id+'"]')||$('#docMenu');openPopover(anchor,`<div class="pop-title">DOCUMENT OPTIONS</div><div class="pop-rename"><input id="renameDocInput" aria-label="Document title" value="${esc(d.title)}"><button class="button subtle" id="saveDocName">Rename</button></div><div class="pop-divider"></div><button class="pop-item" id="moveDocCollection"><svg class="ico"><use href="#i-folder"/></svg>Move to…</button><button class="pop-item" id="duplicateDoc"><svg class="ico"><use href="#i-copy"/></svg>Duplicate</button><div class="pop-divider"></div><button class="pop-item danger" id="deleteDoc"><svg class="ico"><use href="#i-trash"/></svg>Delete</button><div class="pop-confirm hidden" id="docDeleteConfirm"><span>Delete this document?</span><button class="button subtle" id="cancelDocDelete">Keep</button><button class="button danger" id="confirmDocDelete">Delete</button></div>`);$('#genericPopover').onclick=async e=>{if(e.target.id==='saveDocName'){d.title=$('#renameDocInput').value.trim()||'Untitled document';await persist(d);closePopover();if(currentId===id){$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title}}else if(e.target.id==='duplicateDoc'){closePopover();await createDocument(d.content,d.title+' copy')}else if(e.target.id==='moveDocCollection')chooseCollection(id,anchor);else if(e.target.id==='deleteDoc'){$('#docDeleteConfirm').classList.remove('hidden');$('#deleteDoc').classList.add('hidden')}else if(e.target.id==='cancelDocDelete'){$('#docDeleteConfirm').classList.add('hidden');$('#deleteDoc').classList.remove('hidden')}else if(e.target.id==='confirmDocDelete'){closePopover();await deleteDocuments([id])}}}
+function chooseCollection(id,trigger){
+  const d=docs.find(x=>x.id===id);if(!d)return;
+  const anchor=trigger||document.querySelector(`.doc-more[data-doc-menu="${id}"]`)||$('#docMenu');
+  const cur=d.collectionId;
+  const items=collections.map(c=>`<button class="pop-item${c.id===cur?' active':''}" data-set-col="${c.id}"><i class="col-dot" style="--dh:${colHue(c)}"></i><div class="pop-label"><b>${esc(c.name)}</b><small>${docs.filter(x=>x.collectionId===c.id).length} document${docs.filter(x=>x.collectionId===c.id).length===1?'':'s'}</small></div>${c.id===cur?'<span class="pop-cur">●</span>':''}</button>`).join('');
+  const quick=`<button class="pop-item" id="quickColBtn"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>Quick create</b><small>“${esc(smartDefaultCollectionName(d.title))}”</small></div></button>`;
+  openPopover(anchor,`<div class="pop-title">FILE UNDER</div>`+(cur?'<button class="pop-item" data-set-col=""><i class="col-dot no-col"></i><div class="pop-label"><b>Remove from collection</b><small>This document leaves its collection</small></div></button><div class="pop-divider"></div>':'')+items+(items?'<div class="pop-divider"></div>':'')+quick,{force:true});
+  $('#genericPopover').onclick=async e=>{
+    const b=e.target.closest('[data-set-col]');
+    if(b){
+      const nc=b.dataset.setCol||null;
+      const prev=d.collectionId;
+      d.collectionId=nc;await persist(d);closePopover();
+      const target=collections.find(c=>c.id===nc);
+      toastAction(nc?`Filed under ${target.name}`:'Removed from collection','Undo',async()=>{d.collectionId=prev;await persist(d)});
+      if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);
+      return
+    }
+    if(e.target.id==='quickColBtn'){quickCreateCollection(d,anchor);return}
+  };
+}
+function quickCreateCollection(d,anchor){
+  const suggested=smartDefaultCollectionName(d.title);
+  openPopover(anchor,`<div class="pop-title">NEW COLLECTION</div><div style="padding:6px 10px 10px"><label class="field-label" for="quickColInput" style="margin-top:0">Collection name</label><input id="quickColInput" class="modal-input" maxlength="60" value="${esc(suggested)}"><div class="modal-actions"><button class="button subtle" id="cancelQuickCol">Cancel</button><button class="button primary" id="saveQuickCol">Create & file</button></div></div>`);
+  const input=$('#quickColInput');input.focus();input.select();
+  $('#cancelQuickCol').onclick=()=>chooseCollection(d.id,anchor);
+  $('#saveQuickCol').onclick=async()=>{
+    const name=input.value.trim()||suggested;
+    const c={id:uid(),name};
+    await request(CSTORE,'readwrite',s=>s.put(c));
+    d.collectionId=c.id;await persist(d);
+    closePopover();await loadAll();
+    if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);
+    toastAction(`Created ${c.name} and filed document`,'Undo',async()=>{d.collectionId=null;await persist(d);await request(CSTORE,'readwrite',s=>s.delete(c.id));await loadAll()});
+  };
+  input.onkeydown=e=>{if(e.key==='Enter')$('#saveQuickCol').click()};
+}
+function renderRecent(){const arr=docs.slice(0,3);$('#recentGrid').innerHTML=arr.map(d=>`<div class="recent-card" data-id="${d.id}"><b>${esc(d.title)}</b><p>${esc(d.content.replace(/[#>*_`|\[\]]/g,'').slice(0,70)||'No content yet')}</p></div>`).join('')||'<div class="empty-state" style="grid-column:1/-1">Your recent documents will appear here.</div>';$('#recentCount').textContent=docs.length}
+function renderPreview(){const md=editor.value;const p=$('#preview'),st=p.scrollTop;p.innerHTML=renderMD(md);p.scrollTop=st;renderOutline(md);updateStats()}
+function collectHeadings(src){const s=src.replace(/\r\n?/g,'\n'),out=[];let inFence=null,off=0;for(const l of s.split('\n')){const f=l.match(/^\s*(```|~~~)/);if(f){if(inFence){if(l.trim().startsWith(inFence))inFence=null}else inFence=f[1];off+=l.length+1;continue}if(!inFence){const m=l.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);if(m)out.push({line:l,level:m[1].length,text:m[2].replace(/\s+#+\s*$/,''),at:off})}off+=l.length+1}return out}
+function renderOutline(md){const box=$('#headingOutline'),heads=collectHeadings(md);box.classList.toggle('hidden',!heads.length);box.innerHTML=heads.map((h,i)=>`<button class="outline-link" data-outline="${i}" style="--depth:${h.level-1}" title="${esc(h.text)}">${esc(h.text)}</button>`).join('');box.onclick=e=>{const b=e.target.closest('[data-outline]');if(b)gotoHeading(+b.dataset.outline)}}
+function gotoHeading(n){const h=collectHeadings(editor.value)[n];if(!h)return;editor.focus();gotoEditorPos(h.at,h.at+h.line.length)}
+function gotoEditorPos(a,b){editor.setSelectionRange(a,b);const lh=parseFloat(getComputedStyle(editor).lineHeight)||19;editor.scrollTop=Math.max(0,(editor.value.slice(0,a).split('\n').length-4)*lh)}
+function updateStats(){const s=editor.value,words=s.trim()?s.trim().split(/\s+/).length:0;$('#stats').textContent=`${words.toLocaleString()} words · ${s.length.toLocaleString()} characters · ${Math.max(1,Math.ceil(words/220))} min read`}
+function updateHistoryControls(){$('#undoBtn').disabled=sharedView||undoStack.length===0;$('#redoBtn').disabled=sharedView||redoStack.length===0}
+function undoEditor(){if(!undoStack.length||sharedView)return;redoStack.push(editor.value);editor.value=undoStack.pop();renderPreview();markEdit();editor.focus()}
+function redoEditor(){if(!redoStack.length||sharedView)return;undoStack.push(editor.value);editor.value=redoStack.pop();renderPreview();markEdit();editor.focus()}
+function markEdit(){updateHistoryControls();if(currentId==null||sharedView)return;const id=currentId,content=editor.value,title=$('#docTitle').value.trim()||'Untitled document';savedState=content;$('#dirtyDot').classList.add('on');$('#saveState').innerHTML='<i style="background:var(--warn)"></i>';clearTimeout(timer);timer=setTimeout(async()=>{const d=docs.find(x=>x.id===id);if(!d)return;d.content=content;d.title=title;await persist(d);if(currentId===id){$('#crumbTitle').textContent=title;renderPreview()}},220)}
+function renderLibrary(view){
+  const isCol=view==='collections';
+  $('#libraryEyebrow').textContent=isCol?'ORGANIZE YOUR WORK':'YOUR LIBRARY';
+  $('#libraryHeading').textContent=isCol?'Collections':'All documents';
+  $('#librarySub').textContent=isCol?'Group related work and find it again.':'Everything you’re working on, in one place.';
+  $('#librarySearch').placeholder=isCol?'Search collections…':'Search documents…';
+  const select=$('#collectionFilter');
+  select.innerHTML='<option value="all">All collections</option>'+collections.map(c=>'<option value="'+c.id+'">'+esc(c.name)+'</option>').join('');
+  ['selectAllDocs','selectedCount','bulkMerge','bulkExport','bulkMove','bulkDelete','clearAllDocs'].forEach(id=>$('#'+id).closest('.select-all-control')?.classList.toggle('hidden',isCol)||$('#'+id).classList.toggle('hidden',isCol));
+  ['newCollection','clearAllCollections'].forEach(id=>$('#'+id).classList.toggle('hidden',!isCol));
+  select.classList.toggle('hidden',isCol);
+  if(isCol){
+    const q=$('#librarySearch').value.trim().toLowerCase();
+    const visible=collections.filter(c=>c.name.toLowerCase().includes(q));
+    const count=c=>docs.filter(d=>d.collectionId===c.id).length;
+$('#libraryList').innerHTML=visible.map(c=>{const n=count(c),latest=n?Math.max(...docs.filter(d=>d.collectionId===c.id).map(x=>x.updated)):null;return `<div class="library-row col-row" data-drop-target="${c.id}" draggable="false"><span class="col-ico" style="--dh:${colHue(c)}"><i></i></span><div><div class="row-title" data-col="${c.id}">${esc(c.name)}</div><div class="row-excerpt">${n} document${n===1?'':'s'}</div></div><button class="col-chip" data-open-col="${c.id}" style="--dh:${colHue(c)}"><i></i>Open</button><span class="row-meta">${latest?relTime(latest):'—'}</span><div class="row-actions"><button data-rename-col="${c.id}" title="Rename collection" aria-label="Rename collection"><svg class="ico"><use href="#i-edit"/></svg></button><button data-delete-col="${c.id}" title="Delete collection" aria-label="Delete collection"><svg class="ico"><use href="#i-trash"/></svg></button></div></div>`}).join('')||(q?'<div class="empty-state">No collections match your search.</div>':'<div class="empty-state">No collections yet. Make one to group related documents.</div>');
+    return;
+  }
+  filterLibrary();
+}
+function updateSelectionStatus(){const count=selected.size;$('#selectedCount').textContent=count===1?'1 selected · choose one more to combine':`${count} selected` ;$('#bulkMerge').disabled=count<2;$('#bulkMerge').title=count<2?'Select at least two documents to combine':'';['bulkExport','bulkMove','bulkDelete'].forEach(id=>$('#'+id).disabled=count<1)}
+function filterLibrary(){
+  const q=$('#librarySearch').value.toLowerCase(),col=$('#collectionFilter').value;
+  const arr=docs.filter(d=>(col==='all'||d.collectionId===col)&&(!q||(d.title+' '+d.content).toLowerCase().includes(q)));
+  $('#libraryList').innerHTML=arr.map(d=>{const c=collections.find(x=>x.id===d.collectionId);return `<div class="library-row" draggable="true" data-draggable-doc="${d.id}"><input type="checkbox" data-select="${d.id}" aria-label="Select ${esc(d.title)}" ${selected.has(d.id)?'checked':''}><span class="col-ico${c?'':' none'}" style="--dh:${colHue(c)}"><i></i></span><div><div class="row-title" data-open="${d.id}">${esc(d.title)}</div><div class="row-excerpt">${esc(d.content.replace(/[#>*_`|\[\]]/g,'').slice(0,115)||'No content yet')}</div></div><button class="col-chip${c?'':' none-col'}" data-file-col="${d.id}" style="--dh:${colHue(c)}">${c?'<i></i>':''}${c?esc(c.name):'File under…'}</button><span class="row-meta">${relTime(d.updated)}</span><div class="row-actions"><button data-move="${d.id}" title="Move to a collection" aria-label="Move ${esc(d.title)}"><svg class="ico"><use href="#i-folder"/></svg></button><button data-dup="${d.id}" title="Duplicate document" aria-label="Duplicate ${esc(d.title)}"><svg class="ico"><use href="#i-copy"/></svg></button><button data-delete="${d.id}" title="Delete document" aria-label="Delete ${esc(d.title)}"><svg class="ico"><use href="#i-trash"/></svg></button></div></div>`}).join('')||'<div class="empty-state">No matching documents.</div>';
+  const selectAll=$('#selectAllDocs'),count=arr.filter(d=>selected.has(d.id)).length;selectAll.checked=arr.length>0&&count===arr.length;selectAll.indeterminate=count>0&&count<arr.length;updateSelectionStatus();
+}
+function format(){const before=editor.value,after=normalize(before);if(before===after){toast('Markdown is already formatted');return}openSheet({eyebrow:'SAFE FORMATTING',title:'Review the cleanup',lead:'Formatting changes are staged here. Your document stays untouched until you apply them.',body:`<div class="compare-grid"><div><b>BEFORE</b><pre>${esc(before||'(empty)')}</pre></div><div><b>AFTER</b><pre>${esc(after||'(empty)')}</pre></div></div>`,foot:'<button class="button subtle" id="cancelFormat">Cancel</button><button class="button primary" id="applyFormat">Apply changes</button>'});$('#cancelFormat').onclick=closeSheet;$('#applyFormat').onclick=()=>{undoStack.push(before);if(undoStack.length>30)undoStack.shift();redoStack=[];editor.value=after;renderPreview();markEdit();closeSheet();toast('Markdown formatted')}}
+function clean(){undoStack.push(editor.value);if(undoStack.length>30)undoStack.shift();redoStack=[];const source=editor.value;editor.value=/<\/?(?:h[1-6]|p|ul|ol|li|table|blockquote|pre|strong|em|a|br)\b/i.test(source)?htmlToMD(source):normalize(source,true);renderPreview();markEdit();toast('Formatting noise cleaned')}
+function validate(){let s=editor.value,problems=[],seen=new Set();for(const [i,l]of s.split('\n').entries()){let h=l.match(/^#{1,6}\s*(.*)$/);if(h&&!h[1].trim())problems.push(`Line ${i+1}: empty heading`);if(h){const key=h[1].trim().toLowerCase();if(seen.has(key))problems.push(`Line ${i+1}: duplicate heading “${h[1].trim()}”`);seen.add(key)}const links=[...l.matchAll(/\]\(([^)]*)\)/g)];for(const m of links)if(!m[1].trim()||/\s/.test(m[1].trim())||(/^[a-z][a-z0-9+.-]*:/i.test(m[1])&&!safeURL(m[1])))problems.push(`Line ${i+1}: possibly malformed link target`);if(/^#{1,6}[^ #]/.test(l))problems.push(`Line ${i+1}: missing space after heading marker`)}const fences=(s.match(/^\s*(```|~~~)/gm)||[]).length;if(fences%2)problems.push('Unclosed code fence');openSheet({eyebrow:'DOCUMENT CHECK',title:problems.length?'A few things to review':'Looking good',lead:problems.length?`${problems.length} potential ${problems.length===1?'issue':'issues'} found. Check the locations below.`:'No common structural issues found.',body:problems.length?`<ul>${problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<div class="empty-state">Nothing to fix. Your structure is clean.</div>',foot:'<button class="button primary" id="doneSheet">Done</button>'});$('#doneSheet').onclick=closeSheet}
+function toc(md){return [...md.matchAll(/^(#{1,6})\s+(.+)$/gm)].map(m=>`${'  '.repeat(m[1].length-1)}- [${m[2].replace(/\s+#+$/,'')}] #${slug(m[2].replace(/\s+#+$/,''))}`).join('\n')}
+function modal(html){$('#modalContent').innerHTML=html;$('#modal').classList.remove('hidden');$('#modalContent').querySelectorAll('#doneModal').forEach(b=>b.onclick=closeModal)}function closeModal(){$('#modal').classList.add('hidden')}
+/* ---------- sheet / segment / popover primitives ---------- */
+let popTrigger=null;
+function openSheet({eyebrow='MARKDESK',title='',lead='',body='',foot=''}){$('#sheetEyebrow').textContent=eyebrow;$('#sheetTitle').textContent=title;const sl=$('#sheetLead');if(lead){sl.innerHTML=lead;sl.classList.remove('hidden')}else sl.classList.add('hidden');$('#sheetBody').innerHTML=body;$('#sheetBody').scrollTop=0;$('#sheetFoot').innerHTML=foot;$('#sheetWrap').classList.remove('hidden');$('#sheetWrap').setAttribute('aria-hidden','false');requestAnimationFrame(()=>$('#sheetClose').focus())}
+function closeSheet(){activeURLImportController?.abort();activeURLImportController=null;$('#sheetWrap').classList.add('hidden');$('#sheetWrap').setAttribute('aria-hidden','true');$('#sheetFoot').innerHTML=''}
+function setSegment(root,value){root.querySelectorAll('button[data-seg]').forEach(b=>{const on=b.dataset.seg===value;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false');if(on)root.dataset.value=b.dataset.seg})}
+function openPopover(trigger,html,opts={}){const pop=$('#genericPopover');if(!opts.force&&popTrigger===trigger&&!pop.classList.contains('hidden')){closePopover();return}closePopover();popTrigger=trigger;pop.innerHTML=html;pop.classList.remove('hidden');const r=trigger.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight,margin=10;let top=r.bottom+6,left=Math.max(margin,Math.min(r.left,innerWidth-pw-margin));if(opts.above)top=r.top-ph-6;if(top+ph>innerHeight-margin)top=Math.max(margin,r.top-ph-6);pop.style.top=top+'px';pop.style.left=left+'px';pop.style.transformOrigin=(opts.above?'bottom':'top')+' '+(left>r.right?'right':'left')}
+function closePopover(){$('#genericPopover').classList.add('hidden');popTrigger=null}
+function wireSeg(root,cb){const s=root.querySelector('.seg');if(!s)return;s.onclick=e=>{const b=e.target.closest('button[data-seg]');if(!b)return;setSegment(s,b.dataset.seg);cb(b.dataset.seg)}}
+function segHTML(items,active,hint){const s=document.createElement('span');s.className='seg';items.forEach(it=>{const b=document.createElement('button');b.type='button';b.dataset.seg=it.value;b.className=it.value===active?'active':'';b.setAttribute('aria-pressed',it.value===active?'true':'false');b.innerHTML=(it.icon?`<svg class="ico"><use href="#i-${it.icon}"/></svg>`:'')+it.label;s.append(b)});s.dataset.value=active;const wrap=document.createElement('div');if(hint){const h=document.createElement('div');h.className='seg-hint';h.innerHTML=hint;wrap.append(s,h)}else wrap.append(s);return wrap}
+let lastMergeOutput='',mergeOutcome='keep';
+function mergeDialog(ids=docs.map(d=>d.id)){const chosen=ids.map(id=>docs.find(d=>d.id===id)).filter(Boolean);if(chosen.length<2){toast('Select at least two documents to combine');return}mergeOrder=chosen.map(d=>d.id);mergeSelection=new Set(mergeOrder);mergeOutcome='keep';mergeStep1()}
+function mergeRowsInner(){return mergeOrder.map(id=>{const d=docs.find(x=>x.id===id);return `<div class="merge-row" draggable="true" data-merge="${id}"><span class="drag-handle"><svg class="ico"><use href="#i-grip"/></svg></span><input type="checkbox" ${mergeSelection.has(id)?'checked':''} data-merge-check="${id}" aria-label="Include ${esc(d.title)}"><b>${esc(d.title)}</b><button type="button" data-up="${id}" title="Move up" aria-label="Move ${esc(d.title)} up"><svg class="ico"><use href="#i-chev-up"/></svg></button><button type="button" data-down="${id}" title="Move down" aria-label="Move ${esc(d.title)} down"><svg class="ico"><use href="#i-chev-down"/></svg></button></div>`}).join('')}
+function mergeRowsHTML(){return `<div class="merge-sheet-list" id="mergeRows">`+mergeRowsInner()+`</div>`}
+function renderMergeRows(){const list=$('#mergeRows');if(!list)return;const fresh=document.createElement('div');fresh.className='merge-sheet-list';fresh.id='mergeRows';fresh.innerHTML=mergeRowsInner();list.replaceWith(fresh);wireMergeRows()}
+function wireMergeRows(){const rows=$('#mergeRows');if(!rows)return;rows.addEventListener('change',e=>{const c=e.target.closest('[data-merge-check]');if(c)c.checked?mergeSelection.add(c.dataset.mergeCheck):mergeSelection.delete(c.dataset.mergeCheck)});rows.addEventListener('click',e=>{const up=e.target.closest('[data-up]')?.dataset.up,down=e.target.closest('[data-down]')?.dataset.down,id=up||down;if(!id)return;const i=mergeOrder.indexOf(id),j=up?i-1:i+1;if(j<0||j>=mergeOrder.length)return;[mergeOrder[i],mergeOrder[j]]=[mergeOrder[j],mergeOrder[i]];renderMergeRows()});rows.addEventListener('dragstart',e=>{const r=e.target.closest('[data-merge]');if(r)e.dataTransfer.setData('text/plain',r.dataset.merge)});rows.addEventListener('dragover',e=>e.preventDefault());rows.addEventListener('drop',e=>{e.preventDefault();const from=e.dataTransfer.getData('text/plain'),to=e.target.closest('[data-merge]')?.dataset.merge;if(!from||!to||from===to)return;const fi=mergeOrder.indexOf(from),ti=mergeOrder.indexOf(to);if(fi<0||ti<0)return;mergeOrder.splice(fi,1);mergeOrder.splice(ti,0,from);renderMergeRows()})}
+function mergeStep1(){
+  openSheet({eyebrow:'DOCUMENT ASSEMBLER',title:'Bring it together',lead:'Choose two or more documents, set their order, and tell us what to do with the sources.',body:mergeRowsHTML(),foot:`<button class="button subtle" id="cancelMerge">Cancel</button><button class="button primary" id="nextMerge">Continue →</button>`});
+  wireMergeRows();
+  $('#cancelMerge').onclick=closeSheet;$('#nextMerge').onclick=()=>{if(mergeSelection.size<2){toast('Select at least two documents to combine');return}mergeStep2()};
+}
+function mergeStep2(){
+  openSheet({eyebrow:'DOCUMENT ASSEMBLER',title:'Merge details',lead:`${mergeSelection.size} documents will be joined in the order you set.`,body:`<div class="sheet-step-label">OPTIONS</div><div class="merge-options"><label><input type="checkbox" id="mergeToc" checked> Add table of contents</label><select id="mergeMode"><option value="simple">Simple concatenation</option><option value="parent">Under common heading</option></select><input id="mergeParent" placeholder="Common heading" hidden></div><div class="sheet-step-label">WHEN IT'S DONE</div><div id="segBlock"></div><p class="seg-hint" id="mergeSegHint"></p>`,foot:`<button class="button subtle" id="backMerge">Back</button><button class="button primary" id="previewMerge">Preview merge</button>`});
+  const segHost=$('#segBlock');segHost.innerHTML='';segHost.append(segHTML([{value:'keep',label:'Keep originals',icon:'check'},{value:'discard',label:'Discard originals',icon:'trash'}],mergeOutcome));
+  const syncHint=()=>{$('#mergeSegHint').innerHTML=mergeOutcome==='keep'?'<b>Keep originals</b> — the combined document is a new copy; your sources stay in the library.':'<b>Discard originals</b> — after the combined document is created, the merged documents are removed from this device.'};
+  syncHint();wireSeg($('#segBlock'),()=>syncHint());
+  $('#mergeMode').onchange=e=>$('#mergeParent').hidden=e.target.value!=='parent';
+  $('#backMerge').onclick=mergeStep1;$('#previewMerge').onclick=doMerge;
+}
+async function doMerge(){
+  const picked=mergeOrder.filter(id=>mergeSelection.has(id));
+  if(picked.length<2){toast('Select at least two documents to preview a merge');return}
+  const blocks=picked.map(id=>{const d=docs.find(x=>x.id===id);return d.content});
+  const output=blocks.join('\n\n');
+  lastMergeOutput=output;
+  mergeStep3({output,words:output.trim().split(/\s+/).length});
+}
+function mergeStep3(out){
+  const picked=mergeOrder.filter(id=>mergeSelection.has(id));
+  openSheet({eyebrow:'MERGE PREVIEW',title:'Review the combined document',lead:`${picked.length} documents · ${out.words} words.`,body:`<pre class="merge-preview">${esc(out.output)}</pre>`,foot:`<button class="button subtle" id="cancelPreview">Back</button><button class="button primary" id="createMerged">${mergeOutcome==='discard'?'Create & discard originals':'Create combined document'}</button>`});
+  $('#cancelPreview').onclick=mergeStep2;
+  $('#createMerged').onclick=async()=>{
+    const discard=mergeOutcome==='discard',output=lastMergeOutput;
+    closeSheet();
+    await createDocument(output,'Combined document');
+    if(!discard){toast('Combined document created — originals kept');return}
+    await deleteDocuments(picked);toast(`Combined document created — ${picked.length} original${picked.length===1?'':'s'} discarded`);
+  };
+}
+function zipStore(files){const encoder=new TextEncoder(),local=[],central=[],crcTable=Uint32Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0}),u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255],now=new Date(),time=(now.getHours()<<11)|(now.getMinutes()<<5)|(Math.floor(now.getSeconds()/2)),date=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();let offset=0;const crc32=data=>{let c=0xffffffff;for(const b of data)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0};for(const file of files){const name=encoder.encode(file.name),data=encoder.encode(file.content),crc=crc32(data),localHeader=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x800),...u16(0),...u16(time),...u16(date),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...name]);local.push(localHeader,data);const centralHeader=new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x800),...u16(0),...u16(time),...u16(date),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...name]);central.push(centralHeader);offset+=localHeader.length+data.length}const centralSize=central.reduce((n,p)=>n+p.length,0),end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);return new Blob([...local,...central,end],{type:'application/zip'})}
+function exportDoc(type,doc=docs.find(d=>d.id===currentId)){if(!doc){toast('Create or open a document first');return}const md=doc.content,title=doc.title||'document',base=title.replace(/[\\/:*?"<>|]/g,'-').trim()||'document';let data,mime,ext;if(type==='md'){data=md;mime='text/markdown';ext='md'}else if(type==='txt'){data=md.replace(/^#{1,6}\s+/gm,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[>*_~`]/g,'');mime='text/plain';ext='txt'}else if(type==='html'){data='<!doctype html><html lang="en"><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{max-width:760px;margin:48px auto;padding:0 24px;font:16px/1.7 system-ui;color:#30342d}pre,code{background:#f2f2ed;padding:.15em .3em}pre{padding:14px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 9px}</style><article>'+renderMD(md)+'</article></html>';mime='text/html';ext='html'}else if(type==='json'){data=JSON.stringify({title,content:md,blocks:toBlocks(md),updated:doc.updated},null,2);mime='application/json';ext='json'}else if(type==='csv'){const m=md.match(/\|(.+)\|\n\|[\s:|-]+\|\n((?:\|.*\|\n?)+)/);if(!m){toast('No Markdown table found to export');return}data=[m[1],...m[2].trim().split('\n').map(x=>x.replace(/^\||\|$/g,''))].map(r=>r.split('|').map(c=>'"'+c.trim().replace(/"/g,'""')+'"').join(',')).join('\r\n');mime='text/csv';ext='csv'}else if(type==='pdf'){const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print this document');return}w.document.write('<!doctype html><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{max-width:760px;margin:40px auto;font:14px/1.7 Arial;color:#222}pre{white-space:pre-wrap;background:#f4f4f4;padding:12px}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:6px}</style>'+renderMD(md)+'<script>onload=()=>setTimeout(()=>print(),300)<\/script>');w.document.close();return}download(data,base+'.'+ext,mime);toast(ext.toUpperCase()+' downloaded')}
+function splitTableRow(line){let s=line.trim();if(s.startsWith('|'))s=s.slice(1);if(s.endsWith('|'))s=s.slice(0,-1);let cells=[],cell='',escaped=false;for(const ch of s){if(ch==='|'&&!escaped){cells.push(cell.trim());cell=''}else cell+=ch;if(ch==='\\'&&!escaped)escaped=true;else escaped=false}cells.push(cell.trim());return cells.map(c=>c.replace(/\\\|/g,'|'))}
+function markdownTableRows(md){const lines=md.split(/\r?\n/);for(let i=0;i<lines.length-1;i++){if(!lines[i].includes('|')||!lines[i+1].includes('|'))continue;const sep=splitTableRow(lines[i+1]);if(!sep.length||!sep.every(c=>/^:?-{3,}:?$/.test(c)))continue;const rows=[splitTableRow(lines[i])];for(let j=i+2;j<lines.length&&lines[j].includes('|');j++)rows.push(splitTableRow(lines[j]));return rows}return null}
+function markdownPlain(md){const code=[];let s=md.replace(/```[^\n]*\n([\s\S]*?)```/g,(_,body)=>{code.push(body.replace(/\n+$/,''));return `\n\u0000${code.length-1}\u0000\n`});s=s.replace(/!?\[([^\]]*)\]\(([^)]+)\)/g,'$1').replace(/^#{1,6}[ \t]*/gm,'').replace(/^>[ \t]?/gm,'').replace(/^([ \t]*)([-+*]|\d+[.)])[ \t]+/gm,(_,indent,mark)=>indent+(/\d/.test(mark)?mark+' ':'• ')).replace(/^\|[\s:|-]+\|$/gm,'').replace(/^\|(.+)\|$/gm,(_,row)=>row.split('|').map(c=>c.trim()).join('  |  ')).replace(/<br\s*\/?\s*>/gi,'\n').replace(/<\/?(?:p|div|h[1-6]|li|ul|ol|blockquote|pre|section|article)\b[^>]*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/\*\*(.+?)\*\*|__(.+?)__/g,'$1$2').replace(/\*(.+?)\*|_(.+?)_/g,'$1$2').replace(/~~(.+?)~~/g,'$1').replace(/`([^`]+)`/g,'$1').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n');s=s.replace(/\u0000(\d+)\u0000/g,(_,i)=>code[Number(i)]??'');return s.trim()+'\n'}
+function safeFileBase(value){let name=String(value||'document').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'-').replace(/[. ]+$/g,'').trim().slice(0,120);if(!name||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(name))name='document-'+(name||'file');return name}
+const exportDocLegacy=exportDoc;
+exportDoc=async function(type,doc=docs.find(d=>d.id===currentId)){if(!doc){toast('Create or open a document first');return}const base=safeFileBase(doc.title),title=doc.title||'document';if(type==='pdf'){toast('Preparing PDF…');try{const pdf=await window.createMarkDeskPdf(doc);download(pdf,base+'.pdf','application/pdf');toast('PDF downloaded')}catch(error){console.error(error);toast('Could not create this PDF. Try exporting as HTML or Markdown.')}return}if(type==='md'){download(doc.content,base+'.md','text/markdown');toast('MD downloaded');return}if(type==='txt'){download(markdownPlain(doc.content),base+'.txt','text/plain');toast('TXT downloaded');return}if(type==='html'){const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>body{max-width:760px;margin:48px auto;padding:0 24px;font:16px/1.7 system-ui;color:#30342d}pre,code{background:#f2f2ed;padding:.15em .3em}pre{padding:14px;overflow:auto}table{border-collapse:collapse;max-width:100%;overflow:auto}td,th{border:1px solid #ccc;padding:6px 9px}</style><article>'+renderMD(doc.content)+'</article></html>';download(html,base+'.html','text/html');toast('HTML downloaded');return}if(type==='json'){download(JSON.stringify({title,content:doc.content,blocks:toBlocks(doc.content),updated:doc.updated},null,2),base+'.json','application/json');toast('JSON downloaded');return}if(type==='csv'){const rows=markdownTableRows(doc.content);if(!rows){toast('No Markdown table found to export');return}const csv=rows.map(row=>row.map(cell=>'"'+cell.replace(/"/g,'""')+'"').join(',')).join('\r\n');download(csv,base+'.csv','text/csv');toast('CSV downloaded');return}toast('That export format is not available')};
+function download(data,name,mime='text/plain'){const blob=data instanceof Blob?data:new Blob([data],{type:mime+';charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+function exportSelectedZip(){const items=[...selected].map(id=>docs.find(d=>d.id===id)).filter(Boolean);if(!items.length){toast('Select documents first');return}const used=new Set(),files=items.map(d=>{let base=(d.title||'document').replace(/[\\/:*?"<>|]/g,'-').trim()||'document',name=base+'.md',n=2;while(used.has(name.toLowerCase()))name=base+' ('+(n++)+').md';used.add(name.toLowerCase());return{name,content:d.content}});download(zipStore(files),'markdesk-documents.zip','application/zip');toast(`Downloaded ${files.length} Markdown file${files.length===1?'':'s'} as ZIP`)}
+function toBlocks(md){return md.split(/\n{2,}/).filter(Boolean).map(x=>{let h=x.match(/^(#{1,6})\s+(.+)$/);if(h)return{type:'heading',level:h[1].length,text:h[2]};if(/^```/.test(x))return{type:'code',text:x.replace(/^```[^\n]*\n?|\n?```$/g,'')};if(/^[-*+]\s/m.test(x))return{type:'list',items:x.split('\n').map(y=>y.replace(/^\s*[-*+]\s+/,''))};if(/^\|/.test(x))return{type:'table',rows:x.split('\n').filter(y=>!/^\|[\s:|-]+\|$/.test(y)).map(y=>y.replace(/^\||\|$/g,'').split('|').map(c=>c.trim()))};return{type:'paragraph',text:x}})}
+function clipboardCopy(text,msg='Copied'){navigator.clipboard?.writeText(text).then(()=>toast(msg)).catch(()=>fallbackCopy(text,msg))||fallbackCopy(text,msg)}function fallbackCopy(text,msg){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();try{document.execCommand('copy');toast(msg)}catch{toast('Copy failed; select the text manually')}t.remove()}
+function beginImport(mode='combine'){importMode=mode;$('#fileInput').click()}
+function showURLImport(mode='combine'){
+  openSheet({eyebrow:'IMPORT FROM URL',title:'Bring in a file from a link',lead:'Use a public direct-download link. The source must allow browser access (CORS). Files are limited to 20 MB.',body:'<form id="urlImportForm" class="url-import-form"><label for="importUrl">File URL</label><input id="importUrl" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com/notes.md" required><p id="urlImportStatus" role="status">Supported: Markdown, text, HTML, CSV, JSON, DOCX, XLSX, and RTF.</p></form>',foot:'<button class="button subtle" id="cancelUrlImport" type="button">Cancel</button><button class="button primary" id="urlImportBtn" type="submit" form="urlImportForm">Import file</button>'});
+  const input=$('#importUrl'),submit=$('#urlImportBtn'),status=$('#urlImportStatus'),form=$('#urlImportForm');$('#cancelUrlImport').onclick=closeSheet;
+  form.onsubmit=async e=>{e.preventDefault();const raw=input.value.trim();let url;try{url=new URL(raw);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error()}catch{status.textContent='Enter a valid public HTTP or HTTPS file link.';input.focus();return}
+    submit.disabled=true;input.disabled=true;submit.textContent='Fetching…';status.textContent='Connecting to the file…';const controller=new AbortController();activeURLImportController=controller;const timeout=setTimeout(()=>controller.abort(),30000);
+    try{const response=await fetch(url.href,{mode:'cors',credentials:'omit',signal:controller.signal,redirect:'follow'});if(!response.ok)throw Error(`The link returned ${response.status}.`);const maxBytes=20*1024*1024,declared=Number(response.headers.get('content-length')||0);if(declared>maxBytes)throw Error('This file is larger than the 20 MB limit.');const chunks=[];let total=0;if(response.body){const reader=response.body.getReader();while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>maxBytes){await reader.cancel();throw Error('This file is larger than the 20 MB limit.')}chunks.push(value)}}const blob=new Blob(chunks,{type:response.headers.get('content-type')||'application/octet-stream'});let filename='';const disposition=response.headers.get('content-disposition')||'',encoded=disposition.match(/filename\*=UTF-8''([^;]+)/i),quoted=disposition.match(/filename="?([^";]+)"?/i);try{filename=encoded?decodeURIComponent(encoded[1]):quoted?.[1]||''}catch{}if(!filename)filename=decodeURIComponent(new URL(response.url||url.href).pathname.split('/').pop()||'');if(!filename||!filename.includes('.')){const mime=blob.type.toLowerCase();const ext=mime.includes('markdown')?'.md':mime.includes('html')?'.html':mime.includes('csv')?'.csv':mime.includes('json')?'.json':mime.includes('wordprocessingml')?'.docx':mime.includes('spreadsheetml')?'.xlsx':mime.includes('rtf')?'.rtf':'.txt';filename=(filename||'imported-file')+ext}const ext=filename.split('.').pop().toLowerCase();if(!/^(markdown|md|txt|html?|csv|tsv|json|docx|xlsx|rtf)$/.test(ext))throw Error('That file type is not supported. Use Markdown, text, HTML, CSV, JSON, DOCX, XLSX, or RTF.');activeURLImportController=null;closeSheet();const file=new File([blob],filename,{type:blob.type});await readFiles([file],mode)}catch(error){if(!document.querySelector('#sheetWrap:not(.hidden)'))return;status.textContent=error.name==='AbortError'?'The request timed out. Try a smaller file or a faster link.':error instanceof TypeError?'The website blocked direct access. Use a public direct-download link that allows cross-origin access, or choose the file from your device.':error.message||'Could not fetch that file.';submit.disabled=false;input.disabled=false;submit.textContent='Try again';input.focus()}finally{clearTimeout(timeout);if(activeURLImportController===controller)activeURLImportController=null}
+  };
+  requestAnimationFrame(()=>input.focus());
+}
+async function readFiles(files,mode=importMode){
+  importMode=mode;
+  const imports=[];
+  for(const f of files){
+    const ext=f.name.split('.').pop().toLowerCase(),title=f.name.replace(/\.(markdown|md|txt|html?|csv|tsv|json|docx|xlsx|rtf|pdf)$/i,'');
+    try{
+      let text,content;
+      if(ext==='pdf'||ext==='doc'||ext==='xls'){toast(`${ext.toUpperCase()} text extraction is not available in this local build. Convert it to DOCX, XLSX, CSV, or text first.`);continue}
+      if(ext==='docx')content=docxToMarkdown(await zipEntry(f,'word/document.xml'));
+      else if(ext==='xlsx')content=await xlsxToMarkdown(f);
+      else{
+        text=await f.text();
+        if(ext==='html'||ext==='htm')content=htmlToMD(text);
+        else if(ext==='csv')content=csvToMD(text);
+        else if(ext==='tsv')content=csvToMD(text,'\t');
+        else if(ext==='json'){try{content=jsonToMarkdown(JSON.parse(text))}catch{content=text}}
+        else if(ext==='rtf')content=text.replace(/\\par[d]?/g,'\n\n').replace(/\\'[0-9a-f]{2}/gi,'').replace(/\\[a-z]+-?\d* ?|[{}]/gi,'').replace(/\n{3,}/g,'\n\n').trim();
+        else content=text;
+      }
+      content=normalize(content||'');
+      if(content.trim())imports.push({title,content});
+    }catch(e){toast(`Could not import ${f.name}: ${e.message}`)}
+  }
+  if(!imports.length){importMode='combine';return}
+  if(importMode==='append'&&currentId){
+    const d=docs.find(x=>x.id===currentId);
+    if(d){
+      const base=editor.value;
+      undoStack.push(base);if(undoStack.length>30)undoStack.shift();redoStack=[];
+      const addition=imports.map(x=>`## ${x.title}\n\n${x.content.trim()}`).join('\n\n---\n\n');
+      editor.value=[base.trim(),addition].filter(Boolean).join('\n\n---\n\n');d.content=editor.value;renderPreview();markEdit();
+      toast(`Added ${imports.length} file${imports.length===1?'':'s'} to this document`);
+    }
+  }else{
+    const content=imports.length===1?imports[0].content:imports.map(x=>`## ${x.title}\n\n${x.content.trim()}`).join('\n\n---\n\n');
+    await createDocument(content,imports.length===1?imports[0].title:'Combined import');
+    toast(`Imported ${imports.length} file${imports.length===1?'':'s'} into one document`);
+  }
+  importMode='combine';
+}
+function capture(text,html=''){const value=normalize(detectAndConvert(text,html));if(!value.trim()){toast('Paste or drop some content first');return}createDocument(value,'Untitled document')}
+function insertTextAtSelection(field,text){const start=field.selectionStart??field.value.length,end=field.selectionEnd??start;field.setRangeText(text,start,end,'end');field.dispatchEvent(new Event('input',{bubbles:true}))}
+function showDeleteConfirmation(ids,all){const unique=[...new Set(ids)].filter(id=>docs.some(d=>d.id===id)),box=$('#bulkDeleteConfirm');if(!unique.length){toast(all?'There are no documents to clear':'Select documents to delete');return}box.innerHTML=`<span>${all?'Delete all '+unique.length+' documents?':'Delete '+unique.length+' selected document'+(unique.length===1?'':'s')+'?'}</span><button class="button subtle" id="cancelBulkDelete">Keep documents</button><button class="button danger" id="confirmBulkDelete">Delete ${all?'all':'selected'}</button>`;box.classList.remove('hidden');$('#cancelBulkDelete').onclick=()=>box.classList.add('hidden');$('#confirmBulkDelete').onclick=()=>deleteDocuments(unique)}
+async function deleteDocuments(ids){const unique=[...new Set(ids)],previousCurrent=currentId;if(previousCurrent&&unique.includes(previousCurrent)){const live=docs.find(d=>d.id===previousCurrent);if(live){live.content=editor.value;live.title=$('#docTitle').value.trim()||live.title}clearTimeout(timer)}const removed=docs.filter(d=>unique.includes(d.id)).map(d=>({...d}));if(!removed.length)return;await request(STORE,'readwrite',s=>unique.forEach(id=>s.delete(id)));unique.forEach(id=>selected.delete(id));$('#bulkDeleteConfirm').classList.add('hidden');if(unique.includes(currentId))currentId=null;await loadAll();if(activeView==='workspace'&&!currentId)showView('workspace');else if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);toastAction(`Deleted ${removed.length} document${removed.length===1?'':'s'}`,'Undo',async()=>{await request(STORE,'readwrite',s=>removed.forEach(d=>s.put(d)));await loadAll();if(previousCurrent&&removed.some(d=>d.id===previousCurrent))openDoc(previousCurrent);else if(activeView==='documents'||activeView==='collections')renderLibrary(activeView);toast(`${removed.length} document${removed.length===1?'':'s'} restored`)})}
+function collectionDialog(id=null,trigger){
+  const collection=id?collections.find(c => c.id===id):null;
+  const anchor=trigger||$('#newCollectionSidebar')||$('#newCollection');
+  const nameValue=collection?.name||'';
+  openPopover(anchor,`<div class="pop-title">${collection?'RENAME':'NEW'} COLLECTION</div>`+
+    `<div style="padding:4px 8px 8px">
+      <label class="field-label" for="collectionNameInput" style="margin-top:0">Collection name</label>
+      <input id="collectionNameInput" class="modal-input" maxlength="60" value="${esc(nameValue)}" ${!collection ? 'placeholder="Enter collection name…" style="opacity:0.6"' : ''}>
+      <div class="modal-actions">
+        <button class="button subtle" id="cancelCollection">Cancel</button>
+        <button class="button primary" id="saveCollection">${collection?'Save name':'Create collection'}</button>
+      </div>
+    </div>`);
+  const input=$('#collectionNameInput');
+  const oldName=collection?.name;
+  if(!collection)input.focus();
+  if(collection && input.value)input.select();
+  $('#cancelCollection').onclick=closePopover;
+  $('#saveCollection').onclick=async()=>{
+    const name=input.value.trim()||'New collection';
+    if(!input.value.trim() && !collection){
+      toast('Please enter a collection name');
+      return;
+    }
+    let changed=collection,filedDoc=null;
+    if(collection){collection.name=name;await request(CSTORE,'readwrite',s=>s.put(collection))}
+    else{changed={id:uid(),name};await request(CSTORE,'readwrite',s=>s.put(changed));if(activeView==='workspace'&&currentId){const d=docs.find(x=>x.id===currentId);if(d&&!d.collectionId){filedDoc=d;d.collectionId=changed.id;await persist(d)}}}
+    closePopover();await loadAll();if(activeView==='documents'||activeView==='collections')renderLibrary('collections');
+    toastAction(collection?`Renamed collection to ${name}`:`Created collection ${name}`,'Undo',async()=>{if(collection){collection.name=oldName;await request(CSTORE,'readwrite',s=>s.put(collection))}else{await request(CSTORE,'readwrite',s=>s.delete(changed.id));if(filedDoc){filedDoc.collectionId=null;await request(STORE,'readwrite',s=>s.put(filedDoc))}}await loadAll();if(activeView==='documents'||activeView==='collections')renderLibrary('collections')});
+  };
+  input.onkeydown=e=>{if(e.key==='Enter')$('#saveCollection').click()};
+}
+function startCollectionRename(colId,trigger){
+  const c=collections.find(x=>x.id===colId);if(!c)return;
+  const span=document.querySelector(`[data-col-rename-target="${colId}"]`)?.closest('.doc-group-label');
+  if(!span)return;
+  const nameSpan=span.querySelector('.col-name');
+  const orig=c.name;
+  nameSpan.innerHTML=`<div class="col-rename-wrap"><input class="col-rename-input" id="colRenameInput" value="${esc(orig)}" maxlength="60"></div>`;
+  const input=$('#colRenameInput');input.focus();input.select();
+  const commit=async()=>{
+    const val=input.value.trim()||orig;
+    c.name=val;await request(CSTORE,'readwrite',s=>s.put(c));await loadAll();toastAction(`Renamed collection to ${val}`,'Undo',async()=>{c.name=orig;await request(CSTORE,'readwrite',s=>s.put(c));await loadAll()})
+  };
+  input.onblur=commit;
+  input.onkeydown=e=>{if(e.key==='Enter'){input.onblur=null;commit()}else if(e.key==='Escape'){input.onblur=null;renderSidebar()}};
+}
+function addDocumentsToCollection(colId,trigger){
+  const c=collections.find(x=>x.id===colId);if(!c)return;
+  const unfiled=docs.filter(x=>!x.collectionId);
+  const items=unfiled.map(d=>`<button class="pop-item" data-move-doc="${d.id}"><svg class="ico"><use href="#i-file"/></svg><div class="pop-label"><b>${esc(d.title)}</b><small>Unfiled document</small></div></button>`).join('');
+  openPopover(trigger,`<div class="pop-title">ADD TO ${esc(c.name).toUpperCase()}</div><button class="pop-item" id="colNewBlankDoc"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>New blank document</b><small>Created directly in this collection</small></div></button>`+(items?'<div class="pop-divider"></div>'+items:''),{force:true});
+  $('#genericPopover').onclick=async e=>{
+    if(e.target.id==='colNewBlankDoc'){
+      closePopover();
+      const d=await createDocument('', 'Untitled document', {collectionId:colId});
+      toastAction(`Created document in ${c.name}`,'Undo',async()=>{d.collectionId=null;await persist(d)});
+      return;
+    }
+    const moveBtn=e.target.closest('[data-move-doc]');
+    if(moveBtn){
+      const did=moveBtn.dataset.moveDoc;
+      const d=docs.find(x=>x.id===did);
+      if(d){
+        d.collectionId=colId;await persist(d);closePopover();
+        toastAction(`Moved ${d.title} to ${c.name}`,'Undo',async()=>{d.collectionId=null;await persist(d)});
+      }
+    }
+  };
+}
+function collectionDeleteConfirm(colId,trigger){
+  const c=collections.find(x=>x.id===colId);if(!c)return;
+  const groupDocs=docs.filter(x=>x.collectionId===colId);
+  openPopover(trigger,`<div class="pop-title">DELETE COLLECTION</div><div style="padding:8px 10px"><p style="font-size:12px;margin:0 0 10px;color:var(--ink-2)">Delete <b>${esc(c.name)}</b>? ${groupDocs.length?groupDocs.length+' document'+(groupDocs.length===1?'':'s')+' will become unfiled.':'Collection is empty.'}</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="button subtle" id="cancelColDel">Keep</button><button class="button danger" id="confirmColDel">Delete collection</button></div></div>`,{force:true});
+  $('#cancelColDel').onclick=closePopover;
+  $('#confirmColDel').onclick=async()=>{
+    for(const d of groupDocs){d.collectionId=null;await request(STORE,'readwrite',s=>s.put(d))}
+    await request(CSTORE,'readwrite',s=>s.delete(colId));
+    closePopover();await loadAll();
+    toastAction(`Deleted collection ${c.name}`,'Undo',async()=>{await request(CSTORE,'readwrite',s=>s.put(c));for(const d of groupDocs){d.collectionId=colId;await request(STORE,'readwrite',s=>s.put(d))}await loadAll()});
+  };
+}
+function extractLinkTargets(md){return [...new Set([...md.matchAll(/!?\[[^\]]*\]\((<[^>]+>|(?:[^\s()]|\([^)]*\))+)(?:\s+"[^"]*")?\)/g)].map(m=>m[1].replace(/^<|>$/g,'')))]}
+function toolAction(name){const md=editor.value;if(!md.trim()){toast('Paste or write some content first');return}if(name==='copy'){clipboardCopy(md,'Markdown copied');return}if(name==='toc'){const t=toc(md);if(!t){toast('Add headings to generate a table of contents');return}openSheet({eyebrow:'TABLE OF CONTENTS',title:'Your outline',lead:'Copy it into your document or insert it at the top.',body:`<textarea id="resultText">${esc(t)}</textarea>`,foot:'<button class="button subtle" id="copyResult">Copy</button><button class="button primary" id="insertResult">Insert at top</button>'});$('#copyResult').onclick=()=>clipboardCopy(t,'Table of contents copied');$('#insertResult').onclick=()=>{undoStack.push(editor.value);redoStack=[];editor.value=t+'\n\n'+editor.value;renderPreview();markEdit();closeSheet()}}else if(name==='links'){const links=extractLinkTargets(md);openSheet({eyebrow:'LINKS IN THIS DOCUMENT',title:`${links.length} ${links.length===1?'link':'links'}`,lead:'Copy or edit the extracted references.',body:`<textarea id="resultText">${esc(links.join('\n'))}</textarea>`,foot:'<button class="button subtle" id="copyResult">Copy links</button><button class="button primary" id="doneSheet">Done</button>'});$('#copyResult').onclick=()=>clipboardCopy(links.join('\n'),'Links copied');$('#doneSheet').onclick=closeSheet}else if(name==='validate')validate();else if(name==='table'){const t=csvToMD(md);if(!t){toast('No CSV or tab-separated rows found');return}undoStack.push(editor.value);redoStack=[];editor.value=t;renderPreview();markEdit();toast('Table converted to Markdown')}else if(name==='merge')mergeDialog()}
+function startNewDocument(trigger){const anchor=trigger||$('#newDoc');const activeCol=(activeView==='documents'&&$('#collectionFilter')?.value&&$('#collectionFilter').value!=='all')?$('#collectionFilter').value:null;const ctxCol=collections.find(c=>c.id===activeCol);openPopover(anchor,`<div class="pop-title">NEW DOCUMENT</div><button class="pop-item" id="blankDoc"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>Blank page</b><small>${ctxCol?esc(ctxCol.name)+': files under this collection':'Start from scratch'}</small></div></button><button class="pop-item" id="importDoc"><svg class="ico"><use href="#i-upload"/></svg><div class="pop-label"><b>Import files</b><small>Combine files into one document</small></div></button><button class="pop-item" id="importUrlDoc"><svg class="ico"><use href="#i-link"/></svg><div class="pop-label"><b>Import from URL</b><small>Use a public direct-download link</small></div></button>`);$('#blankDoc').onclick=async()=>{closePopover();const d=await createDocument();if(activeCol){const doc=docs.find(x=>x.id===d.id);if(doc){doc.collectionId=activeCol;await putDocs([d.id]);await loadAll();toastAction('Filed under '+ctxCol.name,'Undo',async()=>{doc.collectionId=null;await putDocs([d.id]);await loadAll()})}}};$('#importDoc').onclick=()=>{closePopover();beginImport('combine')};$('#importUrlDoc').onclick=()=>{closePopover();showURLImport('combine')}}
+function insertAtCursor(text){const a=editor.selectionStart??editor.value.length,b=editor.selectionEnd??a;undoStack.push(editor.value);if(undoStack.length>30)undoStack.shift();redoStack=[];editor.value=editor.value.slice(0,a)+text+editor.value.slice(b);const p=a+text.length;editor.focus();editor.setSelectionRange(p,p);renderPreview();markEdit()}
+// Wiring
+$('#newDoc').onclick=e=>startNewDocument(e.currentTarget);
+$('#libraryNew').onclick=e=>startNewDocument(e.currentTarget);
+$('#journeyBack').onclick=()=>{if(!navigationStack.length)return;if(history.state?.markdeskRoute)history.back();else restoreNavigation()};
+window.addEventListener('popstate',()=>{if(navigationStack.length)restoreNavigation()});
+$('#backHome').onclick=()=>{if(sharedView)exitSharedView();if(currentId||activeView!=='workspace')rememberNavigation();currentId=null;showView('workspace',false,true)};
+$('#undoBtn').onclick=undoEditor;$('#redoBtn').onclick=redoEditor;
+$('#startEditing').onclick=()=>capture($('#captureInput').value);
+$('#captureInput').addEventListener('paste',e=>{const html=e.clipboardData?.getData('text/html')||'',text=e.clipboardData?.getData('text/plain')||'';if(html&&/<(?:h[1-6]|p|ul|ol|table|blockquote|pre|strong|a)\b/i.test(html)){e.preventDefault();insertTextAtSelection($('#captureInput'),detectAndConvert(text,html));toast('Rich content converted')}});
+$('#captureInput').addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')capture(e.target.value)});
+editor.addEventListener('input',()=>{if(currentId){undoStack.push(savedState);if(undoStack.length>30)undoStack.shift();redoStack=[];savedState=editor.value}renderPreview();markEdit()});
+let syncingScroll=false;$('#preview').addEventListener('scroll',()=>{if(syncingScroll)return;syncingScroll=true;const p=$('#preview'),ratio=p.scrollTop/Math.max(1,p.scrollHeight-p.clientHeight);const e=editor;e.scrollTop=ratio*(e.scrollHeight-e.clientHeight);requestAnimationFrame(()=>syncingScroll=false)});editor.addEventListener('scroll',()=>{if(syncingScroll)return;syncingScroll=true;const ratio=editor.scrollTop/Math.max(1,editor.scrollHeight-editor.clientHeight);const p=$('#preview');p.scrollTop=ratio*(p.scrollHeight-p.clientHeight);requestAnimationFrame(()=>syncingScroll=false)});
+editor.addEventListener('paste',e=>{const html=e.clipboardData?.getData('text/html')||'';if(!html||!/<(?:h[1-6]|p|ul|ol|table|blockquote|pre|strong|a)\b/i.test(html))return;const text=e.clipboardData?.getData('text/plain')||'',markdown=detectAndConvert(text,html);if(markdown&&markdown!==text){e.preventDefault();insertAtCursor(markdown);toast('Rich content converted')}});
+$('#docTitle').addEventListener('input',()=>{if(currentId)markEdit()});
+$('#docTitle').addEventListener('blur',()=>{const d=docs.find(x=>x.id===currentId);if(d){d.title=$('#docTitle').value.trim()||'Untitled document';d.content=editor.value;$('#docTitle').value=d.title;$('#crumbTitle').textContent=d.title;clearTimeout(timer);persist(d)}});
+$('#docList').addEventListener('click',e=>{
+  const menu=e.target.closest('[data-doc-menu]');if(menu){e.stopPropagation();showDocMenu(menu.dataset.docMenu,menu);return}
+  const file=e.target.closest('[data-doc-file]');if(file){e.stopPropagation();chooseCollection(file.dataset.docFile,file);return}
+  const addCol=e.target.closest('[data-col-add]');if(addCol){e.stopPropagation();addDocumentsToCollection(addCol.dataset.colAdd,addCol);return}
+  const renCol=e.target.closest('[data-col-rename]');if(renCol){e.stopPropagation();startCollectionRename(renCol.dataset.colRename,renCol);return}
+  const delCol=e.target.closest('[data-col-del]');if(delCol){e.stopPropagation();collectionDeleteConfirm(delCol.dataset.colDel,delCol);return}
+  const row=e.target.closest('[data-id]');if(row)openDoc(row.dataset.id)
+});
+$('#recentGrid').addEventListener('click',e=>{const row=e.target.closest('[data-id]');if(row)openDoc(row.dataset.id)});
+$$('.nav-item[data-view]').forEach(b=>b.onclick=()=>{if(sharedView)exitSharedView();showView(b.dataset.view);$('#sidebar').classList.remove('open');document.querySelector('.mobile-scrim')?.classList.remove('show')});
+$('#seeAll').onclick=()=>showView('documents');
+
+$('#moreEditorActions').onclick=()=>{const m=$('#editorActionsMenu'),r=$('#moreEditorActions').getBoundingClientRect();m.style.top=Math.min(innerHeight-280,r.bottom+6)+'px';m.style.right=Math.max(12,innerWidth-r.right)+'px';m.classList.toggle('hidden')};
+$('#editorActionsMenu').onclick=e=>{const action=e.target.closest('[data-editor-action]')?.dataset.editorAction;if(!action)return;$('#editorActionsMenu').classList.add('hidden');if(action==='import')beginImport('append');else toolAction(action)};
+$('#copyRendered').onclick=()=>clipboardCopy($('#preview').innerText,'Rendered text copied');
+$('#exportOpen').onclick=()=>$('#exportMenu').classList.toggle('hidden');
+$('#exportMenu').onclick=e=>{const b=e.target.closest('[data-export]');if(!b)return;$('#exportMenu').classList.add('hidden');exportDoc(b.dataset.export)};
+document.addEventListener('click',e=>{if(!e.target.closest('#exportOpen,#exportMenu'))$('#exportMenu').classList.add('hidden');if(!e.target.closest('#moreEditorActions,#editorActionsMenu'))$('#editorActionsMenu').classList.add('hidden');if(popTrigger&&!e.target.closest('#genericPopover')&&e.target!==popTrigger&&!popTrigger.contains(e.target))closePopover()});
+$('#findBtn').onclick=()=>{$('#findbar').classList.toggle('hidden');if(!$('#findbar').classList.contains('hidden'))$('#findInput').focus()};$('#findClose').onclick=()=>{$('#findbar').classList.add('hidden');editor.focus()};
+function findMatches(q){const src=editor.value;if(!q)return[];const i0=src.toLowerCase().indexOf(q.toLowerCase());if(i0<0)return[];const matches=[];let i=i0;while(i>=0){matches.push(i);i=src.toLowerCase().indexOf(q.toLowerCase(),i+1)}return matches}
+let matchIdx=-1;
+function findNext(){const q=$('#findInput').value;if(!q){$('#findInfo').textContent='Type to find in this document';return}const matches=findMatches(q);if(!matches.length){editor.focus();$('#findInfo').textContent='No matches';return}const cur=editor.selectionStart;if(matches.indexOf(cur)>=0)matchIdx=(matches.indexOf(cur)+1)%matches.length;else matchIdx=(matchIdx+1)%matches.length;editor.focus();gotoEditorPos(matches[matchIdx],matches[matchIdx]+q.length);$('#findInfo').textContent=`${matchIdx+1} of ${matches.length}`}
+function findPrevious(){const q=$('#findInput').value;if(!q)return;const matches=findMatches(q);if(!matches.length)return;matchIdx=matchIdx-1;if(matchIdx<0)matchIdx=matches.length-1;editor.focus();gotoEditorPos(matches[matchIdx],matches[matchIdx]+q.length);$('#findInfo').textContent=`${matchIdx+1} of ${matches.length}`}
+$('#findInput').oninput=()=>{matchIdx=-1;const q=$('#findInput').value;if(!q){$('#findInfo').textContent='Type to find in this document';return}findNext()};
+$('#findInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();findNext()}});
+$('#formatBtn').onclick=format;
+$('#findPrev').onclick=findPrevious;
+$('#findNext').onclick=findNext;
+$('#replaceBtn').onclick=()=>{const q=$('#findInput').value;if(!q)return;if(sharedView){toast('This preview is read-only. Close it to edit.');return}undoStack.push(editor.value);redoStack=[];editor.value=editor.value.split(q).join($('#replaceInput').value);matchIdx=-1;renderPreview();markEdit();toast('Replacement complete')};
+$('#addFiles').onclick=e=>{openPopover(e.currentTarget,'<div class="pop-title">ADD TO THIS DOCUMENT</div><button class="pop-item" id="addLocalFiles"><svg class="ico"><use href="#i-upload"/></svg><div class="pop-label"><b>Choose files</b><small>From this device</small></div></button><button class="pop-item" id="addUrlFile"><svg class="ico"><use href="#i-link"/></svg><div class="pop-label"><b>Import from URL</b><small>Public direct-download link</small></div></button>');$('#addLocalFiles').onclick=()=>{closePopover();beginImport('append')};$('#addUrlFile').onclick=()=>{closePopover();showURLImport('append')}};
+$('#fileInput').onchange=e=>{readFiles([...e.target.files]);e.target.value=''};
+for(const zone of [$('#dropZone'),$('.editor-pane')]){zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('dragging')});zone.addEventListener('dragleave',()=>zone.classList.remove('dragging'));zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('dragging');if(e.dataTransfer.files.length){readFiles([...e.dataTransfer.files],zone===$('.editor-pane')?'append':'combine');return}const html=e.dataTransfer.getData('text/html'),text=e.dataTransfer.getData('text/plain');if(zone===$('#dropZone'))capture(text,html);else insertAtCursor(detectAndConvert(text,html))})}
+$('#importAction').onclick=()=>beginImport('combine');
+$('#importUrlAction').onclick=()=>showURLImport('combine');
+$('#mergeAction').onclick=()=>mergeDialog();
+$('#bulkMerge').onclick=()=>mergeDialog([...selected]);
+$('#librarySearch').oninput=()=>activeView==='collections'?renderLibrary('collections'):filterLibrary();$('#collectionFilter').onchange=filterLibrary;
+$('#libraryList').addEventListener('change',e=>{if(e.target.dataset.select){e.target.checked?selected.add(e.target.dataset.select):selected.delete(e.target.dataset.select);const boxes=$$('#libraryList [data-select]'),checked=boxes.filter(x=>x.checked).length,all=$('#selectAllDocs');all.checked=boxes.length>0&&checked===boxes.length;all.indeterminate=checked>0&&checked<boxes.length;updateSelectionStatus()}});
+$('#selectAllDocs').onchange=e=>{$$('#libraryList [data-select]').forEach(box=>{box.checked=e.target.checked;e.target.checked?selected.add(box.dataset.select):selected.delete(box.dataset.select)});e.target.indeterminate=false;updateSelectionStatus()};
+$('#libraryList').addEventListener('click',e=>{const c=e.target.closest('[data-col]');if(c){showView('documents');$('#collectionFilter').value=c.dataset.col;filterLibrary()}});
+// Drag and drop for moving documents across collections
+let dragSrcId = null;
+$('#libraryList').addEventListener('dragstart', e => {
+  const row = e.target.closest('[data-draggable-doc]');
+  if (!row) return;
+  dragSrcId = row.dataset.draggableDoc;
+  e.dataTransfer.setData('text/plain', dragSrcId);
+  e.dataTransfer.effectAllowed = 'move';
+  row.classList.add('dragging');
+  setTimeout(() => row.classList.remove('dragging'), 200);
+});
+$('#libraryList').addEventListener('dragover', e => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const dropTarget = e.target.closest('[data-drop-target]');
+  if (!dropTarget) return;
+  dropTarget.classList.add('drag-over');
+  const rect = dropTarget.getBoundingClientRect();
+  const middleY = rect.top + rect.height / 2;
+  if (e.clientY < middleY) {
+    dropTarget.classList.add('drag-over-top');
+    dropTarget.classList.remove('drag-over-bottom');
+  } else {
+    dropTarget.classList.add('drag-over-bottom');
+    dropTarget.classList.remove('drag-over-top');
+  }
+});
+$('#libraryList').addEventListener('dragleave', e => {
+  const dropTarget = e.target.closest('[data-drop-target]');
+  if (dropTarget) {
+    dropTarget.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
+  }
+});
+$('#libraryList').addEventListener('drop', async e => {
+  e.preventDefault();
+  const dropTarget = e.target.closest('[data-drop-target]');
+  if (!dropTarget) return;
+  const targetColId = dropTarget.dataset.dropTarget;
+  const draggedId = dragSrcId || e.dataTransfer.getData('text/plain');
+  dragSrcId = null;
+  dropTarget.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
+  if (!draggedId || draggedId === targetColId) return;
+  const doc = docs.find(d => d.id === draggedId);
+  if (!doc) return;
+  const prevColId = doc.collectionId;
+  doc.collectionId = targetColId;
+  await request(STORE, 'readwrite', s => s.put(doc));
+  await loadAll();
+  filterLibrary();
+  toastAction(`Moved "${doc.title}" to this collection`, 'Undo', async () => {
+    doc.collectionId = prevColId;
+    await request(STORE, 'readwrite', s => s.put(doc));
+    await loadAll();
+    filterLibrary();
+  });
+});
+// Drag and drop for sidebar doc entries
+let sidebarDragSrcId = null;
+$('#docList').addEventListener('dragstart', e => {
+  const row = e.target.closest('[data-draggable-doc]');
+  if (!row) return;
+  sidebarDragSrcId = row.dataset.draggableDoc;
+  e.dataTransfer.setData('text/plain', sidebarDragSrcId);
+  e.dataTransfer.effectAllowed = 'move';
+  row.classList.add('dragging');
+  setTimeout(() => row.classList.remove('dragging'), 200);
+});
+$('#docList').addEventListener('dragover', e => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const dropTarget = e.target.closest('[data-drop-target]');
+  if (!dropTarget) return;
+  dropTarget.classList.add('drag-over');
+  const rect = dropTarget.getBoundingClientRect();
+  const middleY = rect.top + rect.height / 2;
+  if (e.clientY < middleY) {
+    dropTarget.classList.add('drag-over-top');
+    dropTarget.classList.remove('drag-over-bottom');
+  } else {
+    dropTarget.classList.add('drag-over-bottom');
+    dropTarget.classList.remove('drag-over-top');
+  }
+});
+$('#docList').addEventListener('dragleave', e => {
+  const dropTarget = e.target.closest('[data-drop-target]');
+  if (dropTarget) {
+    dropTarget.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
+  }
+});
+$('#docList').addEventListener('drop', async e => {
+  e.preventDefault();
+  const dropTarget = e.target.closest('[data-drop-target]');
+  if (!dropTarget) return;
+  const targetColId = dropTarget.dataset.dropTarget;
+  const draggedId = sidebarDragSrcId || e.dataTransfer.getData('text/plain');
+  sidebarDragSrcId = null;
+  dropTarget.classList.remove('drag-over', 'drag-over-top', 'drag-over-bottom');
+  if (!draggedId) return;
+  const doc = docs.find(d => d.id === draggedId);
+  if (!doc) return;
+  const prevColId = doc.collectionId;
+  if (doc.collectionId !== targetColId) {
+    doc.collectionId = targetColId;
+    await request(STORE, 'readwrite', s => s.put(doc));
+    await loadAll();
+    renderSidebar();
+    toastAction(`Moved "${doc.title}" to this collection`, 'Undo', async () => {
+      doc.collectionId = prevColId;
+      await request(STORE, 'readwrite', s => s.put(doc));
+      await loadAll();
+      renderSidebar();
+    });
+  }
+});
+$('#bulkDelete').onclick=()=>showDeleteConfirmation([...selected],false);
+$('#clearAllDocs').onclick=()=>showDeleteConfirmation(docs.map(d=>d.id),true);
+$('#newCollection').onclick=()=>collectionDialog(null,$('#newCollection'));
+$('#clearAllCollections').onclick=showClearAllCollections;
+function showClearAllCollections(){const box=$('#clearCollectionsConfirm');if(!collections.length){toast('There are no collections to clear');return}const total=docs.reduce((n,d)=>n+(d.collectionId?1:0),0);box.innerHTML=`<span>Delete ${collections.length} collection${collections.length===1?'':'s'}? ${total} document${total===1?'':'s'} will be kept in Recent.</span><button class="button subtle" id="cancelClearCollections">Keep collections</button><button class="button danger" id="confirmClearCollections">Delete all</button>`;box.classList.remove('hidden');$('#cancelClearCollections').onclick=()=>box.classList.add('hidden');$('#confirmClearCollections').onclick=async()=>{for(const d of docs.filter(x=>x.collectionId)){d.collectionId=null;await request(STORE,'readwrite',s=>s.put(d))}await request(CSTORE,'readwrite',s=>collections.forEach(c=>s.delete(c.id)));box.classList.add('hidden');await loadAll();renderLibrary('collections');toast('All collections deleted')}};
+$('#libraryList').addEventListener('click',async e=>{
+  const open=e.target.closest('[data-open]')?.dataset.open;if(open){openDoc(open);return}
+  const mv=e.target.closest('[data-move]')?.dataset.move;if(mv){chooseCollection(mv,e.target.closest('[data-move]'));return}
+  const fc=e.target.closest('[data-file-col]')?.dataset.fileCol;if(fc){chooseCollection(fc,e.target.closest('[data-file-col]'));return}
+  const oc=e.target.closest('[data-open-col]')?.dataset.openCol;if(oc){showView('documents');$('#collectionFilter').value=oc;filterLibrary();return}
+  const cl=e.target.closest('[data-col]')?.dataset.col;if(cl){showView('documents');$('#collectionFilter').value=cl;filterLibrary();return}
+  const dup=e.target.closest('[data-dup]')?.dataset.dup;if(dup){const d=docs.find(x=>x.id===dup);await createDocument(d.content,d.title+' copy');return}
+  const del=e.target.closest('[data-delete]')?.dataset.delete;if(del){const actions=e.target.closest('.row-actions');actions.innerHTML='<span class="inline-question">Delete this document?</span><button class="button subtle" data-delete-cancel>Keep</button><button class="button danger" data-delete-yes="'+del+'">Delete</button>';return}
+  const delYes=e.target.closest('[data-delete-yes]')?.dataset.deleteYes;if(delYes){await deleteDocuments([delYes]);return}
+  if(e.target.closest('[data-delete-cancel]')){filterLibrary();return}
+  const rc=e.target.closest('[data-rename-col]')?.dataset.renameCol;if(rc){collectionDialog(rc,e.target.closest('[data-rename-col]'));return}
+  const dc=e.target.closest('[data-delete-col]')?.dataset.deleteCol;if(dc){const row=e.target.closest('.library-row'),actions=row?.querySelector('.row-actions');if(actions)actions.innerHTML='<span class="inline-question">Delete collection? Documents will be kept.</span><button class="button subtle" data-col-delete-cancel>Keep</button><button class="button danger" data-col-delete-yes="'+dc+'">Delete</button>';return}
+  const colYes=e.target.closest('[data-col-delete-yes]')?.dataset.colDeleteYes;if(colYes){for(const d of docs.filter(x=>x.collectionId===colYes)){d.collectionId=null;await request(STORE,'readwrite',s=>s.put(d))}await request(CSTORE,'readwrite',s=>s.delete(colYes));await loadAll();renderLibrary('collections');return}
+  if(e.target.closest('[data-col-delete-cancel]')){renderLibrary('collections');return}
+});
+$('#bulkExport').onclick=exportSelectedZip;
+$('#bulkMove').onclick=()=>{if(!selected.size){toast('Select documents first');return}const ids=[...selected];const anchor=$('#bulkMove');const items=collections.map(c=>`<button class="pop-item" data-bulk-col="${c.id}"><i class="col-dot" style="--dh:${colHue(c)}"></i><div class="pop-label"><b>${esc(c.name)}</b><small>${docs.filter(d=>d.collectionId===c.id).length} document${docs.filter(d=>d.collectionId===c.id).length===1?'':'s'}</small></div></button>`).join('');openPopover(anchor,`<div class="pop-title">MOVE ${ids.length} DOCUMENT${ids.length===1?'':'S'} TO</div>`+(items||'')+(items?'<div class="pop-divider"></div>':'')+`<button class="pop-item" id="bulkMakeCollection"><svg class="ico"><use href="#i-plus"/></svg><div class="pop-label"><b>Quick create</b><small>New collection, then move everything here</small></div></button>`,{force:true});$('#genericPopover').onclick=async e=>{const b=e.target.closest('[data-bulk-col]');if(b){const col=b.dataset.bulkCol;const prev=ids.map(id=>docs.find(x=>x.id===id)?.collectionId);ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=col});await putDocs(ids);selected.clear();closePopover();await loadAll();filterLibrary();toastAction(`Moved ${ids.length} document${ids.length===1?'':'s'}`,'Undo',async()=>{ids.forEach((id,i)=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=prev[i]});await putDocs(ids);await loadAll();filterLibrary()});return}if(e.target.id==='bulkMakeCollection'){const c={id:uid(),name:'New collection'};await request(CSTORE,'readwrite',s=>s.put(c));ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=c.id});await putDocs(ids);selected.clear();closePopover();await loadAll();filterLibrary();toastAction(`Created ${c.name} · moved ${ids.length} document${ids.length===1?'':'s'}`,'Undo',async()=>{ids.forEach(id=>{const d=docs.find(x=>x.id===id);if(d)d.collectionId=null});await putDocs(ids);await request(CSTORE,'readwrite',s=>s.delete(c.id));await loadAll();filterLibrary()})}}};
+$('#renameCollection').onclick=()=>currentId&&chooseCollection(currentId,$('#renameCollection'));
+$('#docMenu').onclick=()=>currentId&&showDocMenu(currentId,$('#docMenu'));
+$('#sampleBtn').onclick=()=>createDocument('# A little clarity\n\nGood content has a way of finding its shape. This sample shows how MarkDesk turns a few lines into something easier to read and reuse.\n\n## A short list\n\n- Keep the useful details\n- Make the structure clear\n- Share it when you are ready\n\n> Start with what you have.','A little clarity');
+$('#searchOpen').onclick=()=>{showView('documents');$('#librarySearch').focus()};
+$('#backupBtn').onclick=()=>download(JSON.stringify({version:1,exported:new Date().toISOString(),documents:docs,collections},null,2),'markdesk-backup.json','application/json');
+$('#clearData').onclick=()=>{openSheet({eyebrow:'CLEAR LOCAL DATA',title:'Remove this device’s MarkDesk library?',lead:'This permanently deletes all documents and collections stored in this browser. Export a backup first if you may need them later.',body:'',foot:'<button class="button subtle" id="cancelClearData">Keep my library</button><button class="button danger" id="confirmClearData">Clear local data</button>'});$('#cancelClearData').onclick=closeSheet;$('#confirmClearData').onclick=async()=>{await request(STORE,'readwrite',s=>s.clear());await request(CSTORE,'readwrite',s=>s.clear());selected.clear();currentId=null;closeSheet();await loadAll();showView('workspace');toast('Local data cleared. Your documents are gone from this device.')}};
+$('#restoreBtn').onclick=()=>$('#backupInput').click();
+$('#backupInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const backup=JSON.parse(await file.text());if(!Array.isArray(backup.documents)||!Array.isArray(backup.collections))throw Error('This file is not a MarkDesk library backup.');const colMap=new Map();for(const source of backup.collections){if(!source?.name)continue;let target=collections.find(c=>c.name.toLowerCase()===String(source.name).toLowerCase());if(!target){target={id:uid(),name:String(source.name)};await request(CSTORE,'readwrite',s=>s.put(target));collections.push(target)}colMap.set(source.id,target.id)}const used=new Set(docs.map(d=>d.id));let count=0;for(const source of backup.documents){if(typeof source?.content!=='string')continue;let id=source.id&&!used.has(source.id)?source.id:uid();while(used.has(id))id=uid();used.add(id);await request(STORE,'readwrite',s=>s.put({...source,id,title:String(source.title||'Imported document'),collectionId:colMap.get(source.collectionId)||null,created:Number(source.created)||Date.now(),updated:Number(source.updated)||Date.now()}));count++}await loadAll();toast('Restored '+count+' documents. They are now in your library.')}catch(err){toast('That backup could not be read. Check that it is a MarkDesk JSON export, then try again.')}};
+$('#modalClose').onclick=closeModal;$('#modal').onclick=e=>{if(e.target.id==='modal')closeModal()};$('#sheetClose').onclick=closeSheet;$('#sheetScrim').onclick=closeSheet;$('#sheetWrap').addEventListener('click',e=>{if(e.target.id==='sheetScrim')closeSheet()});
+$('#menuToggle').onclick=()=>{
+  if(window.innerWidth<=700){
+    const open=!$('#sidebar').classList.contains('open');$('#sidebar').classList.toggle('open',open);let s=document.querySelector('.mobile-scrim');if(!s){s=document.createElement('div');s.className='mobile-scrim';document.body.append(s);s.onclick=()=>{$('#sidebar').classList.remove('open');s.classList.remove('show')}}s.classList.toggle('show',open);
+  }else{
+    toggleSidebarCollapsed();
+  }
+};
+document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;if(mod&&e.key.toLowerCase()==='n'){e.preventDefault();startNewDocument()}if(mod&&e.key==='Enter'&&!editorView.classList.contains('hidden')){e.preventDefault();format()}if(mod&&e.key.toLowerCase()==='z'&&!editorView.classList.contains('hidden')){e.preventDefault();if(e.shiftKey){const v=redoStack.pop();if(v!=null){undoStack.push(editor.value);editor.value=v}}else{const v=undoStack.pop();if(v!=null){redoStack.push(editor.value);editor.value=v}}renderPreview();markEdit();setTimeout(()=>savedState=editor.value,0)}if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();$('#searchOpen').click()}if(e.key==='Escape'){closeModal();closeSheet();closePopover();$('#sidebar').classList.remove('open')}});
+document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey,key=e.key.toLowerCase();if(mod&&(['z','y'].includes(key)||key==='enter')&&document.activeElement!==editor)e.stopImmediatePropagation()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#sidebar').classList.remove('open');document.querySelector('.mobile-scrim')?.classList.remove('show')}},true);
+document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey,key=e.key.toLowerCase();if(mod&&key==='y'&&document.activeElement===editor&&!e.defaultPrevented){e.preventDefault();redoEditor()}else if(mod&&key==='z'&&document.activeElement===editor)requestAnimationFrame(updateHistoryControls)});
+
+async function shareDocument(){const d=currentId?docs.find(x=>x.id===currentId):sharedDoc;if(!d){toast('Open a document to share a preview link');return}const url=new URL(location.href);url.hash='doc='+encodeURIComponent(d.id);if(navigator.share){try{await navigator.share({title:'MarkDesk · '+d.title,text:'Open this document as a live preview in MarkDesk',url:url.href});toast('Share sent');return}catch{return}}copyShareLink(url,d.title)}
+function copyShareLink(url,title){navigator.clipboard?.writeText(url.href).then(()=>toast('Preview link copied')).catch(()=>toast('Select the address bar and copy the link manually'))}
+function openSharedPreview(id){
+  sharedDoc=docs.find(x=>x.id===id);
+  if(!sharedDoc){toast('That document is not on this device. Open the source device, export a backup, and restore it here.');history.replaceState(null,'',location.pathname+location.search);showView('documents');return}
+  sharedView=true;currentId=sharedDoc.id;editor.readOnly=true;$('#docTitle').readOnly=true;$('#crumbTitle').textContent=sharedDoc.title;$('#docTitle').value=sharedDoc.title;editor.value=sharedDoc.content;savedState=sharedDoc.content;undoStack=[];redoStack=[];
+  $('#dirtyDot').classList.remove('on');$('#saveState').innerHTML='<i></i>';setPaneMode('preview');updateHistoryControls();showView('workspace',true);$('#shareBanner').classList.remove('hidden');renderPreview();updateStats();renderSidebar();
+}
+$('#shareBtn').onclick=shareDocument;
+$('#shareExit').onclick=exitSharedView;
+$$('.pane-switch [data-pane]').forEach(b=>b.onclick=()=>setPaneMode(b.dataset.pane));
+let editorViewportIsNarrow=window.matchMedia('(max-width: 950px)').matches;
+window.addEventListener('resize',()=>{const narrow=window.matchMedia('(max-width: 950px)').matches;if(narrow===editorViewportIsNarrow)return;editorViewportIsNarrow=narrow;if(sharedView)return;const mode=$('#panes').classList.contains('mode-preview')?'preview':narrow?'editor':'split';setPaneMode(mode)});
+function setTheme(theme){
+  if(theme==='dark'){document.documentElement.setAttribute('data-theme','dark');try{localStorage.setItem('markdesk-theme','dark')}catch(e){}}
+  else{document.documentElement.removeAttribute('data-theme');try{localStorage.setItem('markdesk-theme','light')}catch(e){}}
+  const isDark=document.documentElement.hasAttribute('data-theme');
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.content=isDark?'#0F0F14':'#FFFFFF');
+  const label=$('.theme-label');if(label)label.textContent=isDark?'Light mode':'Dark mode';
+  const btn=$('#themeToggle');if(btn)btn.title=isDark?'Switch to light mode':'Switch to dark mode';
+}
+const storedTheme=localStorage.getItem('markdesk-theme');
+if(storedTheme)setTheme(storedTheme);
+const themeToggleBtn=$('#themeToggle');
+if(themeToggleBtn)themeToggleBtn.onclick=()=>setTheme(document.documentElement.hasAttribute('data-theme')?'light':'dark');
+
+function toggleSidebarCollapsed(){
+  const collapsed=!$('#sidebar').classList.contains('collapsed');
+  setSidebarCollapsed(collapsed);
+  const button=$('#sidebarCollapse');if(button){button.title=collapsed?'Expand sidebar':'Collapse sidebar';button.setAttribute('aria-label',button.title)}
+  if(!collapsed)applySidebarWidth();
+}
+function setSidebarCollapsed(collapsed){
+  $('#sidebar').classList.toggle('collapsed',collapsed);
+  $('#appShell').classList.toggle('sidebar-hidden',collapsed);
+  try{localStorage.setItem('markdesk-sidebar-collapsed',collapsed?'1':'0')}catch(e){}
+}
+$('#sidebarCollapse').onclick=toggleSidebarCollapsed;
+$('#sidebarReveal').onclick=toggleSidebarCollapsed;
+function applySidebarWidth(){
+  const w=localStorage.getItem('markdesk-sidebar-width');
+  const sb=$('#sidebar');
+  if(w&&!sb.classList.contains('collapsed')){sb.style.width=w+'px';sb.style.flexBasis=w+'px'}
+}
+const resizer=document.querySelector('.sidebar-resizer');
+if(resizer)resizer.addEventListener('mousedown',e=>{
+  e.preventDefault();
+  const start=e.clientX,sb=$('#sidebar'),startW=sb.classList.contains('collapsed')?0:sb.getBoundingClientRect().width;
+  document.body.classList.add('resizing-sidebar');
+  const MIN_SIDEBAR_WIDTH = 150;
+  const move=ev=>{const requested=startW+ev.clientX-start;if(requested<MIN_SIDEBAR_WIDTH){setSidebarCollapsed(true);return}const w=Math.min(420,requested);setSidebarCollapsed(false);sb.style.width=w+'px';sb.style.flexBasis=w+'px';try{localStorage.setItem('markdesk-sidebar-width',Math.round(w))}catch(err){}};
+  const up=()=>{document.body.classList.remove('resizing-sidebar');document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up)};
+  document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);
+});
+try{if(localStorage.getItem('markdesk-sidebar-collapsed')==='1')setSidebarCollapsed(true)}catch(e){}
+applySidebarWidth();
+
+const newColSidebarBtn=$('#newCollectionSidebar');
+if(newColSidebarBtn)newColSidebarBtn.onclick=()=>collectionDialog(null,$('#newCollectionSidebar'));
+
+async function init(){try{db=await openDB();await loadAll();if(docs.length)renderRecent()}catch(e){toast('Local storage is unavailable: '+e.message);console.error(e)}showView('workspace');if(location.hash.startsWith('#doc=')){openSharedPreview(decodeURIComponent(location.hash.slice(5)))}}
+init();
+})();
+
+

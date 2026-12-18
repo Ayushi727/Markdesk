@@ -1,0 +1,10 @@
+{
+  "name": "markdesk-markdown-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "commit": "git add README.md app.js assets/ index.html package.json server.mjs site.webmanifest styles.css && git commit -m \"Initial commit: MarkDesk local-first Markdown workbench\""
+  }
+}

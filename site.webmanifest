@@ -1,0 +1,16 @@
+{
+  "name": "MarkDesk",
+  "short_name": "MarkDesk",
+  "description": "Clean Markdown editor with collections, export, and share links. Private by design.",
+  "id": "markdesk",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#A855F7",
+  "theme_color": "#A855F7",
+  "icons": [
+    { "src": "assets/favicon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

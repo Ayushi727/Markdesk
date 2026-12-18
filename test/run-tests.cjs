@@ -132,13 +132,14 @@ test('sidebar document dragging uses pointer capture across input types and pres
   assert.match(sidebarMarkup, /draggable="false"/);
   assert.match(css, /\.doc-entry\s*\{[^}]*user-select:\s*none/);
   assert.match(css, /\.doc-drag-preview\s*\{[^}]*position:\s*fixed[^}]*pointer-events:\s*none/);
+  assert.match(css, /\.doc-list\.drag-over-unfiled::after\s*\{[^}]*Drop here to unfile/);
   const handlers = {}, documentHandlers = {}, flags = new Set(), persisted = [{ id: 'doc-1', title: 'Note', content: '', collectionId: 'source' }];
   const docs = persisted.map(d => ({ ...d })), expanded = new Set(), undo = [];
   let pointTarget, pointerDownPrevented = 0, capturedPointer = null;
   const docList = {
     classList: { add: x => flags.add(x), remove: (...xs) => xs.forEach(x => flags.delete(x)) },
     querySelectorAll: () => [], contains: el => el === dropGroup || el === docList, closest: () => null,
-    getBoundingClientRect: () => ({ top: 0, bottom: 500 }), scrollTop: 0,
+    getBoundingClientRect: () => ({ left: 0, right: 280, top: 0, bottom: 500 }), scrollTop: 0,
     addEventListener: (name, fn) => { handlers[name] = fn; }
   };
   const previews=[];
@@ -153,16 +154,17 @@ test('sidebar document dragging uses pointer capture across input types and pres
   const dropGroup = { dataset: { dropTarget: 'destination' }, classList: { add() {}, remove() {} }, closest: selector => selector==='[data-drop-target]' ? dropGroup : null };
   const row = { dataset: { draggableDoc: 'doc-1' }, innerHTML: '<span>Note</span>', classList: { add() {}, remove() {} }, setPointerCapture(id) { capturedPointer=id; }, getBoundingClientRect: () => ({ width: 200, height: 34 }) };
   const pointerTarget = { closest: selector => selector==='[data-draggable-doc]' ? row : null };
-  const movePointer = async (pointerType, pointerId, target) => {
+  const movePointer = async (pointerType, pointerId, target, upTarget=target) => {
     pointTarget = target;
     const handle = pointerType==='touch' ? {} : null;
     const eventTarget = handle ? { closest: selector => selector==='[data-draggable-doc]' ? row : selector==='[data-doc-drag-handle]'||selector==='button' ? handle : null } : pointerTarget;
     handlers.pointerdown({ target: eventTarget, button: pointerType==='mouse'?0:-1, isPrimary: true, pointerType, pointerId, clientX: 0, clientY: 100, cancelable: true, preventDefault() { pointerDownPrevented++; } });
     documentHandlers.pointermove({ pointerId, clientX: 12, clientY: 100, cancelable: true, preventDefault() {} });
+    pointTarget=upTarget;
     await documentHandlers.pointerup({ pointerId, clientX: 12, clientY: 100 });
   };
 
-  await movePointer('mouse', 4, dropGroup);
+  await movePointer('mouse', 4, dropGroup, null);
   assert.equal(capturedPointer, 4, 'mouse and touchpad drags should capture the pointer');
   assert.equal(pointerDownPrevented, 1, 'mouse down should prevent text selection immediately');
   assert.equal(previews[0].style.left, '24px', 'the drag preview should follow the pointer horizontally');

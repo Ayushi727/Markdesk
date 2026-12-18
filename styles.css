@@ -166,6 +166,11 @@ kbd{margin-left:auto;font:11px var(--mono);color:var(--ink-2)}
 .doc-list::-webkit-scrollbar-thumb{background:var(--ink-3);border-radius:4px}
 .doc-list::-webkit-scrollbar-track{background:var(--bg-soft)}
 .doc-list.drag-over-unfiled{background:var(--accent-soft);border-radius:var(--radius)}
+.doc-list.drag-over-unfiled::after{
+  content:"Drop here to unfile";position:sticky;bottom:8px;display:block;margin:8px;padding:8px;
+  border:1px dashed var(--accent);border-radius:var(--radius-sm);background:var(--surface);
+  color:var(--accent);font-size:11px;text-align:center;pointer-events:none;
+}
 .sidebar-brand-row,.sidebar>.new-button,.sidebar>.nav-label,.sidebar>.nav-item,.sidebar>.section-row,.sidebar>.new-collection,.sidebar-bottom{flex-shrink:0}
 .doc-entry{
   height:34px;display:flex;align-items:center;gap:9px;padding:0 10px;

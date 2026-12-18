@@ -609,7 +609,9 @@ async function finishSidebarPointerDrag(e,commit){
   sidebarPointerDrag=null;drag.row.classList.remove('dragging');drag.preview?.remove();clearSidebarDropState();
   if(!drag.active||!commit)return;
   suppressSidebarClick=true;setTimeout(()=>{suppressSidebarClick=false},0);
-  const target=sidebarDropTargetAt(e.clientX,e.clientY);
+  const bounds=$('#docList').getBoundingClientRect(),insideList=e.clientX>=bounds.left&&e.clientX<=bounds.right&&e.clientY>=bounds.top&&e.clientY<=bounds.bottom;
+  if(!insideList){toast('Drop within the sidebar to move or unfile a document');return}
+  const target=sidebarDropTargetAt(e.clientX,e.clientY)||drag.dropTarget;
   if(target)await moveSidebarDocument(drag.id,target.id);
 }
 // Use Pointer Events for mouse, pen, and touch so touchpads do not depend on native HTML drag.
@@ -631,7 +633,8 @@ document.addEventListener('pointermove',e=>{
   moveSidebarDragPreview(drag,e);
   const list=$('#docList'),rect=list.getBoundingClientRect();
   if(e.clientY<rect.top+28)list.scrollTop-=12;else if(e.clientY>rect.bottom-28)list.scrollTop+=12;
-  paintSidebarDropTarget(sidebarDropTargetAt(e.clientX,e.clientY));
+  drag.dropTarget=sidebarDropTargetAt(e.clientX,e.clientY);
+  paintSidebarDropTarget(drag.dropTarget);
 });
 document.addEventListener('pointerup',e=>finishSidebarPointerDrag(e,true));
 document.addEventListener('pointercancel',e=>finishSidebarPointerDrag(e,false));

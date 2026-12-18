@@ -150,19 +150,21 @@ test('Workspace is not marked as the current section while a document is open', 
 
 test('Workspace navigation returns to the capture home and honors pending-save failure', async () => {
   const source = section(app, 'async function navigateHome(){', '\nfunction smartDefaultCollectionName');
-  let flushResult=true,flushCalls=0,remembered=0,exited=0,shown=[];
+  let flushResult=true,flushCalls=0,remembered=0,exited=0,sidebarRenders=0,shown=[];
   const ui={classList:{remove(){}},innerHTML:''};
-  const build=new Function('currentId','activeView','sharedView','flushPendingSave','rememberNavigation','exitSharedView','$','showView',`${source};return {navigateHome,getCurrent:()=>currentId};`);
-  const home=build('doc-1','workspace',false,async()=>{flushCalls++;return flushResult},()=>{remembered++},()=>{exited++},()=>ui,(...args)=>shown.push(args));
+  const build=new Function('currentId','activeView','sharedView','flushPendingSave','rememberNavigation','exitSharedView','$','showView','renderSidebar',`${source};return {navigateHome,getCurrent:()=>currentId};`);
+  const home=build('doc-1','workspace',false,async()=>{flushCalls++;return flushResult},()=>{remembered++},()=>{exited++},()=>ui,(...args)=>shown.push(args),()=>{sidebarRenders++});
   assert.equal(await home.navigateHome(),true);
   assert.equal(home.getCurrent(),null);
   assert.equal(flushCalls,1);
   assert.equal(remembered,1);
+  assert.equal(sidebarRenders,1);
   assert.deepEqual(shown,[['workspace',false,true]]);
   flushResult=false;shown=[];
-  const blocked=build('doc-2','workspace',false,async()=>false,()=>{remembered++},()=>{},()=>ui,(...args)=>shown.push(args));
+  const blocked=build('doc-2','workspace',false,async()=>false,()=>{remembered++},()=>{},()=>ui,(...args)=>shown.push(args),()=>{sidebarRenders++});
   assert.equal(await blocked.navigateHome(),false);
   assert.equal(blocked.getCurrent(),'doc-2');
+  assert.equal(sidebarRenders,1,'keep the current document highlighted when leaving is blocked');
   assert.deepEqual(shown,[],'do not leave the editor when saving fails');
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });

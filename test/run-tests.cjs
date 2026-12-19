@@ -141,7 +141,7 @@ test('Workspace is not marked as the current section while a document is open', 
   const nodes = new Map(['#crumbTitle','#dirtyDot','#saveState','#content','.main'].map(id=>[id,makeNode()]));
   const nav = ['workspace','documents','collections','settings'].map(view=>Object.assign(makeNode(),{dataset:{view}}));
   const welcome=makeNode(),editorView=makeNode(),libraryView=makeNode(),settingsView=makeNode();
-  const mount=new Function('$','$$','welcome','editorView','libraryView','settingsView','nav',`let activeView='workspace',restoringNavigation=false,currentId='doc-1',sharedView=false;const rememberNavigation=()=>{},renderLibrary=()=>{},syncJourneyBack=()=>{};${source};return {showView,nav}`)(id=>nodes.get(id),()=>nav,welcome,editorView,libraryView,settingsView,nav);
+  const mount=new Function('$','$$','welcome','editorView','libraryView','settingsView','nav',"let activeView='workspace',restoringNavigation=false,currentId='doc-1',sharedView=false,workspaceFlow={sync:()=>null};const rememberNavigation=()=>{},renderLibrary=()=>{},syncJourneyBack=()=>{};"+source+';return {showView,nav}')(id=>nodes.get(id),()=>nav,welcome,editorView,libraryView,settingsView,nav);
   mount.showView('workspace',true,true);
   assert.equal(nav.find(x=>x.dataset.view==='workspace').classList.active,false);
   assert.equal(nav.find(x=>x.dataset.view==='workspace')['aria-current'],undefined);
@@ -169,25 +169,27 @@ test('Workspace navigation returns to the capture home and honors pending-save f
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });
 
-test('workspace depth effect spans the main workspace, is not an image, and honors reduced motion', () => {
+test('workspace uses a full-column procedural flow field, not a scene image, and respects reduced motion', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const base = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  assert.match(html, /<main class="main">\s*<div class="workspace-depth" aria-hidden="true">/);
-  for (const plane of ['depth-ceiling','depth-back-wall','depth-side-left','depth-side-right','depth-floor','depth-window','depth-shelf']) {
-    assert.match(html, new RegExp(`class="[^"]*\\b${plane}\\b`), `missing architectural depth plane: ${plane}`);
-  }
-  assert.doesNotMatch(html, /<svg class="room-scene"|<img[^>]+(?:room|workspace)/i);
-  assert.match(design, /\.main\.workspace-active\{background-color:var\(--room-backdrop\);\}/);
-  assert.match(design, /\.workspace-depth\{position:absolute;z-index:0;inset:0;/);
-  assert.match(design, /\.main\.workspace-active>\.workspace-depth\{animation:workspace-depth-settle 90s/);
-  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.main\.workspace-active>\.workspace-depth\{animation:none;transform:none;will-change:auto;\}\}/);
+  assert.match(html, /<main class="main">\s*<canvas class="workspace-flow" aria-hidden="true"><\/canvas>/);
+  assert.doesNotMatch(html, /<svg class="room-scene"|<img[^>]+(?:room|workspace)|workspace-depth/i);
+  assert.match(design, /\.main\.workspace-active\{background:var\(--bg\);\}/);
+  assert.match(design, /\.workspace-flow\{position:absolute;z-index:0;inset:0;width:100%;height:100%/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.workspace-flow\{opacity:.5;\}\}/);
   assert.doesNotMatch(design, /radial-gradient|linear-gradient|backdrop-filter:blur/);
   assert.doesNotMatch(`${base}\n${design}`, /backdrop-filter:blur/);
   assert.match(design, /--bg:#e8e2d7/);
   assert.match(design, /--surface:#f0eadf/);
+  assert.match(app, /function initWorkspaceFlow\(\)/);
+  assert.match(app, /length:132/);
+  assert.match(app, /prefers-reduced-motion: reduce/);
+  assert.match(app, /new IntersectionObserver/);
+  assert.match(app, /document\.addEventListener\('visibilitychange',sync\)/);
+  assert.match(app, /setTimeout\(\(\)=>\{timer=0;frame=requestAnimationFrame/);
   assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);
-  assert.match(app, /\$\('\.main'\)\.classList\.toggle\('workspace-active',view==='workspace'\)/);
+  assert.match(app, /workspaceFlow\?\.sync\(\)/);
 });
 
 test('The old capture avatar is replaced by a responsive companion perched on the capture card', () => {

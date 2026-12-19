@@ -3,8 +3,7 @@
   --bg:#e8e2d7;--bg-soft:#e0d9cd;--bg-panel:#ddd5c9;--surface:#f0eadf;
   --line:#d0c7b9;--line-strong:#b9ad9c;--ink:#302b29;--ink-2:#504943;--ink-3:#6d655e;--ink-4:#70675f;
   --accent:#5c506f;--accent-hover:#4d425f;--accent-strong:#514661;--accent-soft:#dcd6e5;--accent-glow:rgba(92,80,111,.11);
-  --room-backdrop:#b8b0a3;--room-ceiling:#cec6b9;--room-back-wall:#c5bcae;--room-side:#a99f92;
-  --room-floor:#999083;--room-edge:#81776b;--room-inset:#b5ab9c;--room-frame:#655d54;--room-window:#8d9a9b;--room-shelf:#8b8073;
+  --flow-line:rgba(80,74,103,.13);--flow-dot:#65577f;
   --shadow-sm:0 2px 7px rgba(45,38,31,.05),0 1px 2px rgba(45,38,31,.035);
   --shadow-md:0 8px 22px rgba(45,38,31,.08),0 2px 5px rgba(45,38,31,.035);
   --shadow-lg:0 18px 48px rgba(36,31,28,.18);
@@ -14,8 +13,7 @@
   --bg:#202124;--bg-soft:#26272b;--bg-panel:#292a2e;--surface:#303136;
   --line:#424348;--line-strong:#55565a;--ink:#ede8df;--ink-2:#d2cbc1;--ink-3:#aaa39a;--ink-4:#a09a92;
   --accent:#c0b3d4;--accent-hover:#d3c8e4;--accent-strong:#746382;--accent-soft:#3a3540;--accent-glow:rgba(190,178,210,.12);
-  --room-backdrop:#252629;--room-ceiling:#202225;--room-back-wall:#2c2d30;--room-side:#222326;
-  --room-floor:#1e1f22;--room-edge:#454548;--room-inset:#242528;--room-frame:#191a1c;--room-window:#3b474d;--room-shelf:#37383b;
+  --flow-line:rgba(199,189,222,.17);--flow-dot:#c3b7d8;
   --shadow-sm:0 2px 8px rgba(0,0,0,.22);--shadow-md:0 10px 26px rgba(0,0,0,.3);--shadow-lg:0 20px 60px rgba(0,0,0,.48);
 }
 .app-shell{background:var(--bg)}
@@ -270,40 +268,13 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 
 
 
-/* Architectural depth treatment spans the entire workspace column, not a scene image. */
+/* A live procedural flow field gives the whole workspace a moving, non-illustrative hook. */
 .main{position:relative;isolation:isolate;}
-.main.workspace-active{background-color:var(--room-backdrop);}
-.workspace-depth{position:absolute;z-index:0;inset:0;overflow:hidden;pointer-events:none;contain:strict;}
-.workspace-depth>span{position:absolute;display:block;}
-.depth-ceiling{inset:0 0 auto;height:17%;background:var(--room-ceiling);border-bottom:1px solid color-mix(in srgb,var(--room-edge) 42%,transparent);}
-.depth-back-wall{inset:17% 7% 21%;background:var(--room-back-wall);border-inline:1px solid color-mix(in srgb,var(--room-edge) 35%,transparent);}
-.depth-side{inset:17% auto 21%;width:7%;background:var(--room-side);}
-.depth-side-left{left:0;clip-path:polygon(0 0,100% 0,100% 100%,0 88%);}
-.depth-side-right{right:0;clip-path:polygon(0 0,100% 0,100% 88%,0 100%);}
-.depth-floor{inset:auto 0 0;height:21%;background:var(--room-floor);clip-path:polygon(7% 0,93% 0,100% 100%,0 100%);}
-.depth-baseboard{left:7%;right:7%;bottom:20.6%;height:2px;background:var(--room-edge);opacity:.55;}
-.depth-wall-panel{top:25%;bottom:28%;width:1px;background:var(--room-inset);opacity:.58;}
-.depth-wall-panel-left{left:18%;}.depth-wall-panel-right{right:18%;}
-.depth-corner-line{top:17%;bottom:21%;width:1px;background:var(--room-edge);opacity:.35;}
-.depth-corner-left{left:7%;}.depth-corner-right{right:7%;}
-.depth-window{left:12%;top:27%;width:clamp(100px,17vw,230px);height:clamp(106px,23vh,230px);border:7px solid var(--room-frame);background:var(--room-window);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--room-edge) 50%,transparent);opacity:.55;}
-.depth-window:before,.depth-window:after{content:"";position:absolute;background:var(--room-frame);}
-.depth-window:before{left:50%;top:0;bottom:0;width:4px;transform:translateX(-50%);}
-.depth-window:after{left:0;right:0;top:50%;height:4px;transform:translateY(-50%);}
-.depth-window i,.depth-window b{display:none;}
-.depth-shelf{right:12%;top:31%;width:clamp(105px,15vw,210px);height:clamp(40px,8vh,80px);border-bottom:5px solid var(--room-shelf);opacity:.55;}
-.depth-shelf:before{content:"";position:absolute;left:0;right:0;bottom:15px;height:2px;background:var(--room-edge);box-shadow:0 14px 0 var(--room-edge);}
-.depth-shelf:after{content:"";position:absolute;left:12%;right:12%;bottom:5px;height:35px;border-left:2px solid var(--room-edge);border-right:2px solid var(--room-edge);opacity:.65;}
-.depth-shelf i,.depth-shelf b{position:absolute;bottom:8px;width:9px;background:var(--room-edge);opacity:.48;}
-.depth-shelf i{left:18%;height:23px;}.depth-shelf b{left:33%;height:29px;}
-.depth-floor-seam{bottom:0;height:21%;width:1px;background:var(--room-edge);opacity:.20;transform-origin:bottom;}
-.depth-floor-seam-a{left:35%;transform:rotate(14deg);}.depth-floor-seam-b{left:50%;}.depth-floor-seam-c{right:35%;transform:rotate(-14deg);}
+.main.workspace-active{background:var(--bg);}
+.workspace-flow{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:.92;contain:strict;}
 .main.workspace-active>.topbar,.main.workspace-active>.content{position:relative;z-index:1;}
-.main.workspace-active>.topbar{background:color-mix(in srgb,var(--room-ceiling) 86%,transparent);border-bottom-color:color-mix(in srgb,var(--room-edge) 32%,transparent);}
-@keyframes workspace-depth-settle{0%{transform:translate3d(-.12%,0,0) scale(1.002)}100%{transform:translate3d(.12%,-.08%,0) scale(1.006)}}
-.main.workspace-active>.workspace-depth{animation:workspace-depth-settle 90s ease-in-out infinite alternate;will-change:transform;}
-@media(max-width:700px){.depth-window{left:7%;}.depth-shelf{right:7%;}.depth-wall-panel-left{left:12%;}.depth-wall-panel-right{right:12%;}}
-@media(prefers-reduced-motion:reduce){.main.workspace-active>.workspace-depth{animation:none;transform:none;will-change:auto;}}
+.main.workspace-active>.topbar{background:transparent;border-bottom-color:color-mix(in srgb,var(--line) 72%,transparent);}
+@media(prefers-reduced-motion:reduce){.workspace-flow{opacity:.5;}}
 
 /* Perch the transparent loop on the capture card's top edge without blocking the input. */
 .capture-stage{position:relative;margin-top:clamp(68px,8vw,100px);}

@@ -272,9 +272,11 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 .main{position:relative;isolation:isolate;}
 .main.workspace-active{background:var(--bg);}
 .workspace-flow{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:.92;contain:strict;}
+.workspace-flow-hint{position:absolute;z-index:2;right:22px;bottom:14px;color:var(--ink-4);font:9px var(--mono);letter-spacing:.09em;opacity:.64;pointer-events:none;}
+.main:not(.workspace-active)>.workspace-flow-hint{display:none;}
 .main.workspace-active>.topbar,.main.workspace-active>.content{position:relative;z-index:1;}
 .main.workspace-active>.topbar{background:transparent;border-bottom-color:color-mix(in srgb,var(--line) 72%,transparent);}
-@media(prefers-reduced-motion:reduce){.workspace-flow{opacity:.5;}}
+@media(prefers-reduced-motion:reduce){.workspace-flow{opacity:.5;}.workspace-flow-hint{display:none;}}
 
 /* Perch the transparent loop on the capture card's top edge without blocking the input. */
 .capture-stage{position:relative;margin-top:clamp(68px,8vw,100px);}

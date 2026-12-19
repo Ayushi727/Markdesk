@@ -824,21 +824,26 @@ function initWorkspaceFlow(){
   const motion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const lanes=12;
   const particles=Array.from({length:132},(_,i)=>({lane:i%lanes,u:(i*.61803398875)%1,speed:.012+(i%9)*.0017,phase:(i*2.3999632297)%6.283,seed:i}));
-  let width=0,height=0,scale=1,active=false,visible=true,running=false,timer=0,frame=0,lastLine='',lastDot='';
+  let width=0,height=0,scale=1,active=false,visible=true,running=false,timer=0,frame=0,lastLine='',lastDot='',pointerX=-10000,pointerY=-10000,pointerVX=0,pointerVY=0,pointerEnergy=0,pulses=[];
   const colors=()=>{const css=getComputedStyle(document.documentElement);lastLine=css.getPropertyValue('--flow-line').trim()||'rgba(92,80,111,.12)';lastDot=css.getPropertyValue('--flow-dot').trim()||'#65577f'};
   function resize(){const box=main.getBoundingClientRect();width=Math.max(1,box.width);height=Math.max(1,box.height);scale=Math.min(window.devicePixelRatio||1,1.2,Math.sqrt(1_350_000/(width*height)));canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);ctx.setTransform(scale,0,0,scale,0,0);draw(0,false)}
+  function interact(event,impulse=false){if(!active||!visible||motion?.matches)return;const box=main.getBoundingClientRect(),x=event.clientX-box.left,y=event.clientY-box.top;if(pointerX>-1000){pointerVX=Math.max(-80,Math.min(80,x-pointerX));pointerVY=Math.max(-80,Math.min(80,y-pointerY))}pointerX=x;pointerY=y;pointerEnergy=1;if(impulse){pulses.push({x,y,time:performance.now()/1000,energy:1});if(pulses.length>5)pulses.shift()}}
+  function fieldPoint(x,y,time){let dx=0,dy=0,rx=x-pointerX,ry=y-pointerY,distance=Math.hypot(rx,ry),falloff=Math.max(0,1-distance/210);if(falloff&&pointerEnergy>.006){const swirl=pointerEnergy*falloff*falloff*46;if(distance>1){dx-=ry/distance*swirl;dy+=rx/distance*swirl}dx+=pointerVX*falloff*.14;dy+=pointerVY*falloff*.14}for(const pulse of pulses){const age=time-pulse.time;if(age<0||age>1.7)continue;rx=x-pulse.x;ry=y-pulse.y;distance=Math.hypot(rx,ry);if(distance<1)continue;const ring=Math.exp(-Math.pow((distance-age*470)/25,2))*(1-age/1.7)*pulse.energy;dx+=rx/distance*ring*20;dy+=ry/distance*ring*20}return{x:x+dx,y:y+dy}}
   function curveY(lane,u,time){const center=(lane+.5)*height/lanes,amp=Math.min(32,height*.033);return center+Math.sin(u*6.2831853*(1.08+(lane%3)*.16)+lane*.73+time*.115)*amp+Math.sin(u*6.2831853*2.05-lane*.51-time*.075)*amp*.32}
-  function draw(now=0,moving=false){if(!width||!height)return;const time=moving?now/1000:0;ctx.clearRect(0,0,width,height);ctx.lineWidth=.8;ctx.strokeStyle=lastLine;ctx.globalAlpha=1;
-    for(let lane=0;lane<lanes;lane++){ctx.beginPath();for(let step=0;step<=42;step++){const u=step/42,x=u*width,y=curveY(lane,u,time);if(step===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.setLineDash(lane%3===1?[1.5,10]:[1,25]);ctx.lineDashOffset=moving?-time*(lane%2?3.8:2.1):0;ctx.stroke()}
+  function draw(now=0,moving=false){if(!width||!height)return;const time=moving?now/1000:0;if(moving){pointerEnergy*=.94;pointerVX*=.78;pointerVY*=.78;pulses=pulses.filter(p=>time-p.time<1.7)}ctx.clearRect(0,0,width,height);ctx.lineWidth=.8;ctx.strokeStyle=lastLine;ctx.globalAlpha=1;
+    for(let lane=0;lane<lanes;lane++){ctx.beginPath();for(let step=0;step<=42;step++){const u=step/42,baseY=curveY(lane,u,time),point=fieldPoint(u*width,baseY,time);if(step===0)ctx.moveTo(point.x,point.y);else ctx.lineTo(point.x,point.y)}ctx.setLineDash(lane%3===1?[1.5,10]:[1,25]);ctx.lineDashOffset=moving?-time*(lane%2?3.8:2.1):0;ctx.stroke()}
     ctx.setLineDash([]);ctx.fillStyle=lastDot;
-    for(const p of particles){const u=(p.u+(moving?time*p.speed:0))%1,x=u*width,y=curveY(p.lane,u,time)+Math.sin(time*.36+p.phase)*2.2,r=1.05+(p.seed%4)*.18;ctx.globalAlpha=moving?.27+(.2*(.5+.5*Math.sin(time*.8+p.phase))):.24;ctx.beginPath();ctx.arc(x,y,r,0,6.2831853);ctx.fill();if(moving){ctx.globalAlpha*=.65;ctx.fillRect(x-5,y-.35,3.5,.7)}}
+    for(const p of particles){const u=(p.u+(moving?time*p.speed:0))%1,baseX=u*width,baseY=curveY(p.lane,u,time)+Math.sin(time*.36+p.phase)*2.2,point=fieldPoint(baseX,baseY,time),r=1.05+(p.seed%4)*.18;ctx.globalAlpha=moving?.27+(.2*(.5+.5*Math.sin(time*.8+p.phase))):.24;ctx.beginPath();ctx.arc(point.x,point.y,r,0,6.2831853);ctx.fill();if(moving){ctx.globalAlpha*=.65;ctx.fillRect(point.x-5,point.y-.35,3.5,.7)}}
     ctx.globalAlpha=1;
   }
   function cancel(){if(timer)clearTimeout(timer);if(frame)cancelAnimationFrame(frame);timer=0;frame=0;running=false}
   function tick(){if(!running)return;timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(now=>{frame=0;if(!running)return;draw(now,true);tick()})},42)}
-  function sync(){active=main.classList.contains('workspace-active');if(!active||!visible||document.hidden){cancel();if(!active)ctx.clearRect(0,0,width,height);else draw(0,false);return}if(motion?.matches){cancel();draw(0,false);return}if(!running){running=true;draw(performance.now(),true);tick()}}
+  function sync(){active=main.classList.contains('workspace-active');if(!active||!visible||document.hidden){cancel();if(!active){pointerEnergy=0;pulses=[];ctx.clearRect(0,0,width,height)}else draw(0,false);return}if(motion?.matches){cancel();draw(0,false);return}if(!running){running=true;draw(performance.now(),true);tick()}}
   const observer='IntersectionObserver'in window?new IntersectionObserver(entries=>{visible=!!entries[0]?.isIntersecting;sync()},{threshold:0}):null;
   observer?.observe(main);
+  main.addEventListener('pointermove',event=>interact(event),{passive:true});
+  main.addEventListener('pointerdown',event=>interact(event,true),{passive:true});
+  main.addEventListener('pointerleave',()=>{pointerEnergy*=.5;pointerVX=0;pointerVY=0},{passive:true});
   const resizeObserver='ResizeObserver'in window?new ResizeObserver(resize):null;resizeObserver?.observe(main);if(!resizeObserver)window.addEventListener('resize',resize,{passive:true});
   document.addEventListener('visibilitychange',sync);motion?.addEventListener?.('change',sync);colors();resize();
   return{sync,themeChanged(){colors();draw(0,false);sync()}};

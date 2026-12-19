@@ -173,11 +173,11 @@ test('workspace uses a full-column procedural flow field, not a scene image, and
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const base = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  assert.match(html, /<main class="main">\s*<canvas class="workspace-flow" aria-hidden="true"><\/canvas>/);
+  assert.match(html, /<main class="main">\s*<canvas class="workspace-flow" aria-hidden="true"><\/canvas>\s*<span class="workspace-flow-hint" aria-hidden="true">MOVE TO BEND · CLICK TO PULSE<\/span>/);
   assert.doesNotMatch(html, /<svg class="room-scene"|<img[^>]+(?:room|workspace)|workspace-depth/i);
   assert.match(design, /\.main\.workspace-active\{background:var\(--bg\);\}/);
   assert.match(design, /\.workspace-flow\{position:absolute;z-index:0;inset:0;width:100%;height:100%/);
-  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.workspace-flow\{opacity:.5;\}\}/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.workspace-flow\{opacity:.5;\}\.workspace-flow-hint\{display:none;\}\}/);
   assert.doesNotMatch(design, /radial-gradient|linear-gradient|backdrop-filter:blur/);
   assert.doesNotMatch(`${base}\n${design}`, /backdrop-filter:blur/);
   assert.match(design, /--bg:#e8e2d7/);
@@ -186,6 +186,10 @@ test('workspace uses a full-column procedural flow field, not a scene image, and
   assert.match(app, /length:132/);
   assert.match(app, /prefers-reduced-motion: reduce/);
   assert.match(app, /new IntersectionObserver/);
+  assert.match(app, /main\.addEventListener\('pointermove',event=>interact\(event\)/);
+  assert.match(app, /main\.addEventListener\('pointerdown',event=>interact\(event,true\)/);
+  assert.match(app, /pulses\.push\(\{x,y,time:performance\.now\(\)\/1000,energy:1\}\)/);
+  assert.match(app, /function fieldPoint\(x,y,time\)/);
   assert.match(app, /document\.addEventListener\('visibilitychange',sync\)/);
   assert.match(app, /setTimeout\(\(\)=>\{timer=0;frame=requestAnimationFrame/);
   assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);

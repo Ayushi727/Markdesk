@@ -138,7 +138,7 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
 test('Workspace is not marked as the current section while a document is open', () => {
   const source = section(app, 'function showView(view,preserveDocument=false,skipHistory=false){', '\nfunction smartDefaultCollectionName');
   const makeNode = () => ({ hidden:false, classList:{toggle(name,value){this[name]=value}}, setAttribute(name,value){this[name]=value}, removeAttribute(name){delete this[name]} });
-  const nodes = new Map(['#crumbTitle','#dirtyDot','#saveState','#content'].map(id=>[id,makeNode()]));
+  const nodes = new Map(['#crumbTitle','#dirtyDot','#saveState','#content','.main'].map(id=>[id,makeNode()]));
   const nav = ['workspace','documents','collections','settings'].map(view=>Object.assign(makeNode(),{dataset:{view}}));
   const welcome=makeNode(),editorView=makeNode(),libraryView=makeNode(),settingsView=makeNode();
   const mount=new Function('$','$$','welcome','editorView','libraryView','settingsView','nav',`let activeView='workspace',restoringNavigation=false,currentId='doc-1',sharedView=false;const rememberNavigation=()=>{},renderLibrary=()=>{},syncJourneyBack=()=>{};${source};return {showView,nav}`)(id=>nodes.get(id),()=>nav,welcome,editorView,libraryView,settingsView,nav);
@@ -169,23 +169,25 @@ test('Workspace navigation returns to the capture home and honors pending-save f
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });
 
-test('workspace uses a cinematic room scene without gradients or glass and honors reduced motion', () => {
+test('workspace depth effect spans the main workspace, is not an image, and honors reduced motion', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const base = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  assert.match(html, /<svg class="room-scene" viewBox="0 0 1600 1000"/);
-  assert.match(html, /class="room-window"/);
-  assert.match(html, /class="room-bookcase"/);
-  assert.doesNotMatch(html, /<linearGradient|<radialGradient/);
-  assert.doesNotMatch(design, /radial-gradient|linear-gradient|workspace-mesh-breathe|workspace-active:hover::before/);
-  assert.match(design, /animation:room-camera-drift 72s ease-in-out infinite alternate/);
-  assert.match(design, /@keyframes room-camera-drift/);
-  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.content\.workspace-active>\.room-scene\{animation:none;transform:none;will-change:auto;\}\}/);
+  assert.match(html, /<main class="main">\s*<div class="workspace-depth" aria-hidden="true">/);
+  for (const plane of ['depth-ceiling','depth-back-wall','depth-side-left','depth-side-right','depth-floor','depth-window','depth-shelf']) {
+    assert.match(html, new RegExp(`class="[^"]*\\b${plane}\\b`), `missing architectural depth plane: ${plane}`);
+  }
+  assert.doesNotMatch(html, /<svg class="room-scene"|<img[^>]+(?:room|workspace)/i);
+  assert.match(design, /\.main\.workspace-active\{background-color:var\(--room-backdrop\);\}/);
+  assert.match(design, /\.workspace-depth\{position:absolute;z-index:0;inset:0;/);
+  assert.match(design, /\.main\.workspace-active>\.workspace-depth\{animation:workspace-depth-settle 90s/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.main\.workspace-active>\.workspace-depth\{animation:none;transform:none;will-change:auto;\}\}/);
+  assert.doesNotMatch(design, /radial-gradient|linear-gradient|backdrop-filter:blur/);
   assert.doesNotMatch(`${base}\n${design}`, /backdrop-filter:blur/);
   assert.match(design, /--bg:#e8e2d7/);
   assert.match(design, /--surface:#f0eadf/);
   assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);
-  assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
+  assert.match(app, /\$\('\.main'\)\.classList\.toggle\('workspace-active',view==='workspace'\)/);
 });
 
 test('The old capture avatar is replaced by a responsive companion perched on the capture card', () => {

@@ -266,19 +266,19 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 
 
 
-/* A lively, full-canvas color current—broadly layered, never a cursor spotlight. */
-:root{--ambient-warm:#bd7549;--ambient-grid:rgba(103,80,201,.24);}
-:root[data-theme="dark"]{--ambient-warm:#f1b27b;--ambient-grid:rgba(180,162,255,.22);}
-.content.workspace-active{--ambient-x:0px;--ambient-y:0px;--ambient-angle:0deg;position:relative;isolation:isolate;}
-.content.workspace-active::before{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;opacity:.68;transform:translate3d(var(--ambient-x),var(--ambient-y),0) skewY(var(--ambient-angle));transform-origin:center;transition:opacity .8s ease,transform .7s cubic-bezier(.2,.8,.2,1),filter .8s ease;background:linear-gradient(118deg,transparent 5%,color-mix(in srgb,var(--accent) 13%,transparent) 23%,transparent 45%),linear-gradient(32deg,transparent 30%,color-mix(in srgb,var(--ambient-warm) 12%,transparent) 53%,transparent 78%),linear-gradient(72deg,transparent 16%,color-mix(in srgb,#69b5a9 9%,transparent) 45%,transparent 72%),linear-gradient(165deg,color-mix(in srgb,var(--bg-soft) 30%,var(--bg)),var(--bg) 58%,color-mix(in srgb,var(--surface) 70%,var(--bg)));background-size:190% 175%,180% 170%,175% 160%,100% 100%;background-position:calc(50% + var(--ambient-x)) calc(50% + var(--ambient-y)),calc(50% - var(--ambient-x)) calc(50% - var(--ambient-y)),calc(50% + var(--ambient-y)) calc(50% - var(--ambient-x)),center;}
-.content.workspace-active::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;background-image:radial-gradient(var(--ambient-grid) .7px,transparent .9px);background-size:30px 30px;mask-image:linear-gradient(110deg,transparent 2%,#000 24%,#000 72%,transparent 100%);opacity:.28;transform:translate3d(var(--ambient-x),var(--ambient-y),0);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1);}
-.content.workspace-active.is-interacting::before{opacity:1;filter:saturate(1.24);}
-.content.workspace-active.is-interacting::after{opacity:.48;}
+/* Keep the canvas steady; only a soft pool of color follows the pointer. */
+:root{--ambient-warm:#bd7549;--ambient-grid:rgba(103,80,201,.20);}
+:root[data-theme="dark"]{--ambient-warm:#f1b27b;--ambient-grid:rgba(180,162,255,.18);}
+.content.workspace-active{--pointer-x:50%;--pointer-y:38%;position:relative;isolation:isolate;}
+.content.workspace-active::before{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;opacity:.62;transition:opacity .45s ease,filter .45s ease;background:radial-gradient(440px circle at var(--pointer-x) var(--pointer-y),color-mix(in srgb,var(--accent) 8%,transparent),transparent 72%),radial-gradient(560px circle at calc(var(--pointer-x) + 14%) calc(var(--pointer-y) + 12%),color-mix(in srgb,var(--ambient-warm) 6%,transparent),transparent 74%),linear-gradient(165deg,color-mix(in srgb,var(--bg-soft) 30%,var(--bg)),var(--bg) 58%,color-mix(in srgb,var(--surface) 70%,var(--bg)));}
+.content.workspace-active::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;background-image:radial-gradient(var(--ambient-grid) .7px,transparent .9px);background-size:30px 30px;mask-image:linear-gradient(110deg,transparent 2%,#000 24%,#000 72%,transparent 100%);opacity:.24;transition:opacity .45s ease;}
+.content.workspace-active.is-interacting::before{opacity:.78;filter:saturate(1.08);}
+.content.workspace-active.is-interacting::after{opacity:.34;}
 .content.workspace-active>*{position:relative;z-index:1;}
-@media(max-width:700px){.content.workspace-active::before{opacity:.5;}.content.workspace-active::after{background-size:34px 34px;opacity:.18;}}
-@media(hover:none),(prefers-reduced-motion:reduce){.content.workspace-active::before,.content.workspace-active::after{transform:none;transition:none;}.content.workspace-active.is-interacting::before{filter:none;}}
-:root[data-theme="dark"] .content.workspace-active::before{opacity:.48;}
-:root[data-theme="dark"] .content.workspace-active.is-interacting::before{opacity:.78;}
+@media(max-width:700px){.content.workspace-active::before{opacity:.5;}.content.workspace-active::after{background-size:34px 34px;opacity:.16;}}
+@media(hover:none),(prefers-reduced-motion:reduce){.content.workspace-active::before,.content.workspace-active::after{transition:none;}.content.workspace-active.is-interacting::before{filter:none;}}
+:root[data-theme="dark"] .content.workspace-active::before{opacity:.44;}
+:root[data-theme="dark"] .content.workspace-active.is-interacting::before{opacity:.62;}
 
 /* A small animated Markdown companion perched on the capture field. */
 .capture-pet{appearance:none;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;position:relative;z-index:3;width:82px;height:84px;display:flex;align-items:flex-end;justify-content:center;margin:0 auto -18px;pointer-events:auto;}

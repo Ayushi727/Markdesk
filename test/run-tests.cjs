@@ -175,9 +175,10 @@ test('workspace uses a cursor-reactive abstract backdrop without object imagery'
   const ambient = fs.readFileSync(path.join(root, 'ambient.js'), 'utf8');
   assert.match(html, /type=\"module\" src=\"ambient\.js/);
   assert.doesNotMatch(html, /welcomeScene|welcome-ambient|ambient-fallback/);
-  assert.match(design, /linear-gradient\(118deg,transparent 5%,color-mix\(in srgb,var\(--accent\) 13%/);
-  assert.match(design, /\.content\.workspace-active\.is-interacting::before\{opacity:1/);
-  assert.doesNotMatch(design, /radial-gradient\(560px circle/);
+  assert.match(design, /radial-gradient\(440px circle at var\(--pointer-x\) var\(--pointer-y\)/);
+  assert.match(design, /\.content\.workspace-active\.is-interacting::before\{opacity:\.78/);
+  assert.doesNotMatch(design, /transform:translate3d\(var\(--ambient-/);
+  assert.doesNotMatch(design, /skewY\(var\(--ambient-angle\)\)/);
   assert.match(design, /\.content\.workspace-active::before/);
   assert.match(design, /\.content\.workspace-active\.is-interacting::before/);
   assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);
@@ -189,7 +190,8 @@ test('workspace uses a cursor-reactive abstract backdrop without object imagery'
   assert.match(ambient, /requestAnimationFrame/);
   assert.match(ambient, /prefers-reduced-motion/);
   assert.match(ambient, /--pointer-x/);
-  assert.match(ambient, /\* 52\)/, 'hover should move the broad background field enough to be perceptible');
+  assert.match(ambient, /--pointer-y/);
+  assert.doesNotMatch(ambient, /--ambient-[xy]|--ambient-angle/);
   assert.doesNotMatch(ambient, /three\.module|TorusKnotGeometry|makeCard/);
 });
 

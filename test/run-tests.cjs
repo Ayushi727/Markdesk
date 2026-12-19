@@ -182,28 +182,17 @@ test('workspace backdrop is a stable atmospheric wash rather than a selected til
   assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
 });
 
-test('MarkDesk companion is a layered SVG rig with meaningful expression states', () => {
+test('The old capture avatar is removed and the supplied transparent loop is pinned to the Markdown editor', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
-  assert.ok(html.includes('class="capture-pet" id="capturePet"'));
-  assert.ok(html.includes('<svg class="pet-rig"'));
-  assert.ok(html.includes('class="pet-head"'));
-  assert.ok(html.includes('class="pet-eyes"'));
-  assert.ok(html.includes('class="pet-body"'));
-  assert.ok(html.includes('class="pet-lids"'));
-  assert.ok(!html.includes('src="assets/markdown-pet.png"'), 'the live companion must not be a raster image');
-  assert.ok(design.includes('@keyframes pet-breathe'));
-  assert.ok(design.includes('@keyframes pet-thinking'));
-  assert.ok(design.includes('@keyframes pet-delight'));
-  assert.ok(design.includes('.capture-pet[data-mood="creative"]'));
-  assert.ok(design.includes('.pet-rig.is-blinking .pet-eyes'));
-  assert.ok(design.includes('@media(prefers-reduced-motion:reduce){.pet-body'));
-  assert.ok(app.includes('function setPetMood(mood,duration=0)'));
-  assert.ok(app.includes("petAnimationStyles=['standard','playful','gentle']"));
-  assert.ok(app.includes("localStorage.setItem('markdeskPetAnimation',style)"));
-  assert.ok(app.includes("$('#captureInput').addEventListener('input',updatePetWhileWriting)"));
-  assert.ok(app.includes("$('#captureInput').addEventListener('paste',()=>setTimeout(()=>setPetMood('delight'"));
-  assert.ok(app.includes("$('#dropZone').addEventListener('dragenter',()=>setPetMood('curious'"));
+  assert.ok(!html.includes('id="capturePet"'), 'the previous capture avatar must be removed');
+  assert.ok(!html.includes('class="pet-rig"'), 'the old inline SVG rig must be removed');
+  assert.ok(html.includes('<video class="editor-companion" autoplay loop muted playsinline'));
+  assert.ok(html.includes('assets/markdesk-companion-seated-noscarf-loop-transparent.webm'));
+  assert.ok(html.indexOf('class="editor-companion"') > html.indexOf('class="pane editor-pane"'));
+  assert.ok(design.includes('.editor-companion{position:absolute'));
+  assert.ok(design.includes('.editor-pane textarea{padding-right:116px;}'));
+  assert.ok(!app.includes('setPetMood'), 'the removed capture avatar must have no stale event hooks');
 });
 
 test('cross-tab document writes reject stale revisions without replacing newer data', async () => {
@@ -746,7 +735,7 @@ test('share links use persisted short snapshots and retain read-only preview com
   assert.match(indexHtml,/id="shareCopy"/);
   assert.match(indexHtml,/Read-only preview/);
   assert.match(indexHtml,/anyone with the link can read it/);
-  assert.match(indexHtml,/src="app\.js\?v=svg-companion-v2"/);
+  assert.match(indexHtml,/src="app\.js\?v=editor-loop-v1"/);
   assert.match(app,/\$\('#shareCopy'\)\.onclick=async/);
 });
 
@@ -838,6 +827,9 @@ test('static server allows app files but hides repository helpers and rejects ba
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
   assert.equal((await fetch(`${base}/assets/markdown-pet.png`)).status, 404);
+  const companionVideo = await fetch(`${base}/assets/markdesk-companion-seated-noscarf-loop-transparent.webm`);
+  assert.equal(companionVideo.status, 200);
+  assert.match(companionVideo.headers.get('content-type'), /^video\/webm/);
   assert.equal((await fetch(`${base}/revamp.css`)).status, 200);
   assert.equal((await fetch(`${base}/ambient.js`)).status, 404);
   assert.equal((await fetch(`${base}/vendor/three.module.js`)).status, 404);

@@ -86,7 +86,7 @@
     }
   </style>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="revamp.css?v=ambient-field-v5">
+  <link rel="stylesheet" href="revamp.css?v=ambient-field-v6">
   <script>(function(){try{const saved=localStorage.getItem('markdesk-theme');if(saved==='dark'||(saved!=='light'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','dark')}catch(e){if(window.matchMedia?.('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark')}})();</script>
 </head>
 <body>
@@ -158,6 +158,7 @@
         <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>A CLEARER PLACE FOR YOUR IDEAS</div>
         <h1>Turn rough material<br><em>into ready-to-use Markdown.</em></h1>
         <p>Paste notes, copied web pages, tables, or files. Get clean, editable Markdown with a live preview—then organize, export, or share a read-only snapshot. Your library stays on this device unless you choose to share.</p>
+        <div class="capture-pet" aria-hidden="true"><img src="assets/markdown-pet.png" alt="" width="96" height="96" decoding="async"></div>
         <div class="capture-box" id="dropZone"><textarea id="captureInput" placeholder="Paste notes, copied web content, a table, or Markdown to clean up…" aria-label="Paste content to capture"></textarea><div class="capture-bottom"><span>Use Ctrl/⌘ + V to paste <span class="capture-or">·</span> or drop a file</span><button class="button primary" id="startEditing">Clean up & open <svg class="ico"><use href="#i-share"/></svg></button></div></div>
         <div class="quick-row"><button class="quick-action" id="sampleBtn"><span class="quick-icon"><svg class="ico"><use href="#i-wand"/></svg></span><span><b>Open a worked example</b><small>Explore the editor and preview</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importAction"><span class="quick-icon"><svg class="ico"><use href="#i-upload"/></svg></span><span><b>Import files</b><small>Turn one or more files into Markdown</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importUrlAction"><span class="quick-icon"><svg class="ico"><use href="#i-link"/></svg></span><span><b>Import from URL</b><small>Use a direct-download link</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="mergeAction"><span class="quick-icon"><svg class="ico"><use href="#i-copy"/></svg></span><span><b>Combine documents</b><small>Join drafts without losing the originals</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button></div>
         <div class="recent-heading"><span>Pick up where you left off <span id="recentCount" class="recent-count">0</span></span><button id="seeAll">See all <svg class="ico"><use href="#i-arrow-right"/></svg></button></div>
@@ -188,6 +189,6 @@
 <div class="menu-pop hidden" id="editorActionsMenu"><button data-editor-action="copy"><svg class="ico"><use href="#i-copy"/></svg>Copy Markdown</button><button data-editor-action="validate"><svg class="ico"><use href="#i-check"/></svg>Check document</button><button data-editor-action="links"><svg class="ico"><use href="#i-link"/></svg>Extract links</button><button data-editor-action="toc"><svg class="ico"><use href="#i-list"/></svg>Copy table of contents</button><button data-editor-action="merge"><svg class="ico"><use href="#i-merge"/></svg>Merge saved documents</button><button data-editor-action="table"><svg class="ico"><use href="#i-table"/></svg>Convert pasted CSV</button><button data-editor-action="import"><svg class="ico"><use href="#i-upload"/></svg>Add files to this document</button></div>
 <script src="pdf-export.js"></script>
 <script src="app.js?v=product-copy-v1"></script>
-<script type="module" src="ambient.js?v=ambient-field-v5"></script>
+<script type="module" src="ambient.js?v=ambient-field-v6"></script>
 </body>
 </html>

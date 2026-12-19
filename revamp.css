@@ -279,3 +279,13 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 @media(hover:none),(prefers-reduced-motion:reduce){.content.workspace-active::before,.content.workspace-active::after{transform:none;transition:none;}.content.workspace-active.is-interacting::before{filter:none;}}
 :root[data-theme="dark"] .content.workspace-active::before{opacity:.48;}
 :root[data-theme="dark"] .content.workspace-active.is-interacting::before{opacity:.78;}
+
+/* A small animated Markdown companion perched on the capture field. */
+.capture-pet{position:relative;z-index:3;width:82px;height:84px;display:flex;align-items:flex-end;justify-content:center;margin:0 auto -18px;pointer-events:auto;}
+.capture-pet img{display:block;width:78px;height:78px;object-fit:contain;transform-origin:50% 88%;filter:drop-shadow(0 5px 5px rgba(34,31,43,.16));animation:markdesk-pet-idle 3.1s ease-in-out infinite;}
+.capture-box{position:relative;z-index:1;}
+.capture-pet:hover img{animation:markdesk-pet-greet .72s cubic-bezier(.2,.8,.2,1) both;filter:drop-shadow(0 8px 8px rgba(34,31,43,.2));}
+@keyframes markdesk-pet-idle{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-5px) rotate(1deg)}}
+@keyframes markdesk-pet-greet{0%{transform:translateY(0) rotate(0) scale(1)}32%{transform:translateY(-10px) rotate(-7deg) scale(1.05)}64%{transform:translateY(-3px) rotate(5deg) scale(1.02)}100%{transform:translateY(-5px) rotate(0) scale(1.03)}}
+@media(max-width:700px){.capture-pet{width:72px;height:74px;margin-bottom:-14px;}.capture-pet img{width:70px;height:70px;}}
+@media(prefers-reduced-motion:reduce){.capture-pet img,.capture-pet:hover img{animation:none;transform:none;transition:none;}}

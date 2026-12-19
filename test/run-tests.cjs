@@ -193,6 +193,19 @@ test('workspace uses a cursor-reactive abstract backdrop without object imagery'
   assert.doesNotMatch(ambient, /three\.module|TorusKnotGeometry|makeCard/);
 });
 
+test('Markdown pet is a transparent, animation-ready companion above the capture box', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  const petPath = path.join(root, 'assets', 'markdown-pet.png');
+  const pet = fs.readFileSync(petPath);
+  assert.match(html, /class="capture-pet" aria-hidden="true"><img src="assets\/markdown-pet\.png"/);
+  assert.ok(pet.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])), 'pet asset should be PNG');
+  assert.equal(pet[25], 6, 'pet PNG should carry an alpha channel');
+  assert.match(design, /@keyframes markdesk-pet-idle/);
+  assert.match(design, /@keyframes markdesk-pet-greet/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.capture-pet/);
+});
+
 test('cross-tab document writes reject stale revisions without replacing newer data', async () => {
   const source = section(app, 'function guardedPutDocuments(entries){', '\nfunction nextUpdated');
   const records = new Map([['doc-1', { id: 'doc-1', content: 'remote', updated: 2 }]]);
@@ -793,7 +806,7 @@ test('Vercel builds the static site, exposes the share API, and rewrites short l
   const result = spawn(process.execPath, ['build.mjs'], { cwd: root, stdio: 'ignore' });
   const [code] = await once(result, 'exit');
   assert.equal(code, 0);
-  for (const file of ['index.html', 'styles.css', 'revamp.css', 'app.js', 'ambient.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
+  for (const file of ['index.html', 'styles.css', 'revamp.css', 'app.js', 'ambient.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg', 'assets/markdown-pet.png']) {
     assert.ok(fs.existsSync(path.join(root, 'dist', file)), `missing build output: ${file}`);
   }
   for (const file of ['server.mjs', 'README.md', 'package.json', 'test/run-tests.cjs']) {
@@ -824,6 +837,7 @@ test('static server allows app files but hides repository helpers and rejects ba
   const base = `http://127.0.0.1:${port}`;
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
+  assert.equal((await fetch(`${base}/assets/markdown-pet.png`)).status, 200);
   assert.equal((await fetch(`${base}/revamp.css`)).status, 200);
   assert.equal((await fetch(`${base}/ambient.js`)).status, 200);
   assert.equal((await fetch(`${base}/vendor/three.module.js`)).status, 404);

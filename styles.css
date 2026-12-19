@@ -116,6 +116,10 @@ body.resizing-sidebar .sidebar{transition:none}
 :root[data-theme="dark"] .brand-mark-light{display:none}
 :root[data-theme="dark"] .brand-mark-dark{display:block}
 .brand:hover .brand-mark{filter:brightness(1.05)}
+.topbar-brand{display:none;position:absolute;left:50%;top:50%;width:clamp(132px,14vw,170px);padding:0;transform:translate(-50%,-50%);z-index:12}
+.topbar-brand .brand-mark{width:100%;max-width:100%}
+@media(min-width:701px){.app-shell.sidebar-hidden .topbar-brand{display:flex}}
+@media(max-width:700px){.app-shell.sidebar-hidden .topbar-brand{display:none}}
 .sidebar-collapse{flex:none}
 
 button{font:inherit;color:inherit;cursor:pointer}

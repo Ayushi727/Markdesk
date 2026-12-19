@@ -135,6 +135,15 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
   assert.match(css, /\.doc-list\s*\{[^}]*min-height:\s*0[^}]*\}/);
 });
 
+test('MarkDesk branding moves to the topbar center only while the desktop sidebar is collapsed', () => {
+  const topbar = section(indexHtml, '<header class="topbar"', '</header>');
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  assert.match(topbar, /<a class="brand topbar-brand" href="#" aria-label="MarkDesk workspace">/);
+  assert.match(css, /\.topbar-brand\{display:none;position:absolute;left:50%;top:50%/);
+  assert.match(css, /@media\(min-width:701px\)\{\.app-shell\.sidebar-hidden \.topbar-brand\{display:flex\}\}/);
+  assert.match(css, /@media\(max-width:700px\)\{\.app-shell\.sidebar-hidden \.topbar-brand\{display:none\}\}/);
+});
+
 test('Workspace is not marked as the current section while a document is open', () => {
   const source = section(app, 'function showView(view,preserveDocument=false,skipHistory=false){', '\nfunction smartDefaultCollectionName');
   const makeNode = () => ({ hidden:false, classList:{toggle(name,value){this[name]=value}}, setAttribute(name,value){this[name]=value}, removeAttribute(name){delete this[name]} });
@@ -186,7 +195,10 @@ test('workspace uses a full-column procedural flow field, not a scene image, and
   assert.match(app, /length:132/);
   assert.match(app, /prefers-reduced-motion: reduce/);
   assert.match(app, /new IntersectionObserver/);
+  assert.match(app, /main\.addEventListener\('pointerenter',event=>interact\(event\)/);
   assert.match(app, /main\.addEventListener\('pointermove',event=>interact\(event\)/);
+  assert.match(app, /pointerInside\?\.95:pointerEnergy/);
+  assert.match(app, /ctx\.strokeStyle=lastReactive;ctx\.lineWidth=1\.3/);
   assert.match(app, /main\.addEventListener\('pointerdown',event=>interact\(event,true\)/);
   assert.match(app, /pulses\.push\(\{x,y,time:performance\.now\(\)\/1000,energy:1\}\)/);
   assert.match(app, /function fieldPoint\(x,y,time\)/);

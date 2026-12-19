@@ -169,61 +169,36 @@ test('Workspace navigation returns to the capture home and honors pending-save f
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });
 
-test('workspace uses a cursor-reactive abstract backdrop without object imagery', () => {
+test('workspace backdrop uses muted hover-reactive tiles instead of a spotlight', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const ambient = fs.readFileSync(path.join(root, 'ambient.js'), 'utf8');
-  assert.match(html, /type=\"module\" src=\"ambient\.js/);
+  assert.match(html, /type="module" src="ambient\.js/);
   assert.doesNotMatch(html, /welcomeScene|welcome-ambient|ambient-fallback/);
-  assert.match(design, /radial-gradient\(440px circle at var\(--pointer-x\) var\(--pointer-y\)/);
-  assert.match(design, /\.content\.workspace-active\.is-interacting::before\{opacity:\.78/);
-  assert.doesNotMatch(design, /transform:translate3d\(var\(--ambient-/);
-  assert.doesNotMatch(design, /skewY\(var\(--ambient-angle\)\)/);
-  assert.match(design, /\.content\.workspace-active::before/);
-  assert.match(design, /\.content\.workspace-active\.is-interacting::before/);
+  assert.match(design, /\.ambient-boxes/);
+  assert.match(design, /\.ambient-box\.is-lit/);
+  assert.match(design, /var\(--accent-soft\) 78%/);
+  assert.doesNotMatch(design, /radial-gradient|--pointer-[xy]|is-interacting::/);
   assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);
   assert.match(ambient, /querySelector\('#content'\)/);
   assert.match(ambient, /classList\.contains\('workspace-active'\)/);
-  assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
-  assert.match(design, /prefers-reduced-motion:reduce/);
+  assert.match(ambient, /className = 'ambient-boxes'/);
+  assert.match(ambient, /className = 'ambient-box'/);
+  assert.match(ambient, /classList\.add\('is-lit'\)/);
   assert.match(ambient, /pointermove/);
   assert.match(ambient, /requestAnimationFrame/);
-  assert.match(ambient, /prefers-reduced-motion/);
-  assert.match(ambient, /--pointer-x/);
-  assert.match(ambient, /--pointer-y/);
-  assert.doesNotMatch(ambient, /--ambient-[xy]|--ambient-angle/);
+  assert.match(ambient, /window\.addEventListener\('resize', buildGrid/);
+  assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
+  assert.match(design, /prefers-reduced-motion:reduce/);
   assert.doesNotMatch(ambient, /three\.module|TorusKnotGeometry|makeCard/);
 });
 
-test('Markdown pet is a transparent, animation-ready companion above the capture box', () => {
+test('the temporary mascot is removed from the workspace and its interaction code', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
-  const petPath = path.join(root, 'assets', 'markdown-pet.png');
-  const pet = fs.readFileSync(petPath);
-  assert.match(html, /class="capture-pet"[^>]*><img src="assets\/markdown-pet\.png"/);
-  assert.ok(pet.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])), 'pet asset should be PNG');
-  assert.equal(pet[25], 6, 'pet PNG should carry an alpha channel');
-  assert.match(design, /@keyframes markdesk-pet-idle/);
-  assert.match(design, /@keyframes markdesk-pet-greet/);
-  assert.match(design, /@keyframes markdesk-pet-delight/);
-  assert.match(design, /animation:markdesk-pet-idle 3\.1s ease-in-out infinite/);
-  assert.match(design, /data-mood="thinking"/);
-  assert.match(app, /function setPetMood\(mood,duration=0\)/);
-  assert.match(app, /petAnimationStyles=\['standard','playful','gentle'\]/);
-  assert.match(app, /localStorage\.setItem\('markdeskPetAnimation',style\)/);
-  assert.match(app, /capturePet'\)\.addEventListener\('click',cyclePetAnimationStyle\)/);
-  assert.match(design, /@keyframes markdesk-pet-playful/);
-  assert.match(design, /@keyframes markdesk-pet-gentle/);
-  assert.match(app, /captureInput'\)\.addEventListener\('input',\(\)=>setPetMood/);
-  assert.match(app, /captureInput'\)\.addEventListener\('paste',\(\)=>setPetMood\('delight'/);
-  assert.match(app, /dropZone'\)\.addEventListener\('dragenter',\(\)=>setPetMood\('curious'/);
-  assert.match(app, /sampleBtn'\)\.addEventListener\('click',\(\)=>setPetMood\('delight'/);
-  assert.match(app, /importAction'\)\.onclick=\(\)=>\{setPetMood\('curious'/);
-  assert.match(design, /\.capture-pet\[data-mood="listening"\]/);
-  assert.match(design, /\.capture-pet\[data-mood="thinking"\]/);
-  assert.match(design, /\.capture-pet\[data-mood="curious"\]/);
-  assert.match(design, /\.capture-pet\[data-mood="delight"\]/);
-  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.capture-pet img/);
+  assert.doesNotMatch(html, /capture-pet|capturePet|markdown-pet\.png/);
+  assert.doesNotMatch(design, /capture-pet|markdesk-pet/);
+  assert.doesNotMatch(app, /capturePet|setPetMood|petAnimationStyles|markdeskPetAnimation/);
 });
 
 test('cross-tab document writes reject stale revisions without replacing newer data', async () => {

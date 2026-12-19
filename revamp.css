@@ -266,42 +266,11 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 
 
 
-/* Keep the canvas steady; only a soft pool of color follows the pointer. */
-:root{--ambient-warm:#bd7549;--ambient-grid:rgba(103,80,201,.20);}
-:root[data-theme="dark"]{--ambient-warm:#f1b27b;--ambient-grid:rgba(180,162,255,.18);}
-.content.workspace-active{--pointer-x:50%;--pointer-y:38%;position:relative;isolation:isolate;}
-.content.workspace-active::before{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;opacity:.62;transition:opacity .45s ease,filter .45s ease;background:radial-gradient(440px circle at var(--pointer-x) var(--pointer-y),color-mix(in srgb,var(--accent) 8%,transparent),transparent 72%),radial-gradient(560px circle at calc(var(--pointer-x) + 14%) calc(var(--pointer-y) + 12%),color-mix(in srgb,var(--ambient-warm) 6%,transparent),transparent 74%),linear-gradient(165deg,color-mix(in srgb,var(--bg-soft) 30%,var(--bg)),var(--bg) 58%,color-mix(in srgb,var(--surface) 70%,var(--bg)));}
-.content.workspace-active::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;background-image:radial-gradient(var(--ambient-grid) .7px,transparent .9px);background-size:30px 30px;mask-image:linear-gradient(110deg,transparent 2%,#000 24%,#000 72%,transparent 100%);opacity:.24;transition:opacity .45s ease;}
-.content.workspace-active.is-interacting::before{opacity:.78;filter:saturate(1.08);}
-.content.workspace-active.is-interacting::after{opacity:.34;}
-.content.workspace-active>*{position:relative;z-index:1;}
-@media(max-width:700px){.content.workspace-active::before{opacity:.5;}.content.workspace-active::after{background-size:34px 34px;opacity:.16;}}
-@media(hover:none),(prefers-reduced-motion:reduce){.content.workspace-active::before,.content.workspace-active::after{transition:none;}.content.workspace-active.is-interacting::before{filter:none;}}
-:root[data-theme="dark"] .content.workspace-active::before{opacity:.44;}
-:root[data-theme="dark"] .content.workspace-active.is-interacting::before{opacity:.62;}
-
-/* A small animated Markdown companion perched on the capture field. */
-.capture-pet{appearance:none;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;position:relative;z-index:3;width:82px;height:84px;display:flex;align-items:flex-end;justify-content:center;margin:0 auto -18px;pointer-events:auto;}
-.capture-pet:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:45%;}
-.capture-pet img{display:block;width:78px;height:78px;object-fit:contain;transform-origin:50% 88%;filter:drop-shadow(0 5px 5px rgba(34,31,43,.16));animation:markdesk-pet-idle 3.1s ease-in-out infinite;}
-.capture-pet[data-animation="playful"][data-mood="idle"]:not(:hover) img{animation:markdesk-pet-playful 2.1s ease-in-out infinite;}
-.capture-pet[data-animation="gentle"][data-mood="idle"]:not(:hover) img{animation:markdesk-pet-gentle 4s ease-in-out infinite;}
-.capture-box{position:relative;z-index:1;}
-.capture-pet:hover img{animation:markdesk-pet-greet .72s cubic-bezier(.2,.8,.2,1) both;filter:drop-shadow(0 8px 8px rgba(34,31,43,.2));}
-@keyframes markdesk-pet-idle{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-5px) rotate(1deg)}}
-@keyframes markdesk-pet-playful{0%,100%{transform:translateY(0) rotate(-2deg)}35%{transform:translateY(-7px) rotate(2deg)}68%{transform:translateY(-2px) rotate(-3deg)}}
-@keyframes markdesk-pet-gentle{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-2px) rotate(1deg)}}
-@keyframes markdesk-pet-greet{0%{transform:translateY(0) rotate(0) scale(1)}32%{transform:translateY(-10px) rotate(-7deg) scale(1.05)}64%{transform:translateY(-3px) rotate(5deg) scale(1.02)}100%{transform:translateY(-5px) rotate(0) scale(1.03)}}
-@media(max-width:700px){.capture-pet{width:72px;height:74px;margin-bottom:-14px;}.capture-pet img{width:70px;height:70px;}}
-@media(prefers-reduced-motion:reduce){.capture-pet img,.capture-pet:hover img{animation:none;transform:none;transition:none;}}
-/* The companion reacts to writing without interrupting the capture flow. */
-.capture-pet[data-mood="listening"] img{animation:markdesk-pet-listen 2.4s ease-in-out infinite;}
-.capture-pet[data-mood="thinking"] img{animation:markdesk-pet-think 1.8s ease-in-out infinite;}
-.capture-pet[data-mood="curious"] img{animation:markdesk-pet-curious 1.15s ease-in-out infinite;}
-.capture-pet[data-mood="delight"] img{animation:markdesk-pet-delight .9s cubic-bezier(.2,.8,.2,1) both;}
-.capture-pet:hover img{animation:markdesk-pet-greet .72s cubic-bezier(.2,.8,.2,1) both;}
-@keyframes markdesk-pet-listen{0%,100%{transform:translateY(0) rotate(-1deg)}38%{transform:translateY(-3px) rotate(2deg)}68%{transform:translateY(-1px) rotate(-2deg)}}
-@keyframes markdesk-pet-think{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-3px) rotate(-2deg)}70%{transform:translateY(-1px) rotate(2deg)}}
-@keyframes markdesk-pet-curious{0%,100%{transform:translateY(0) rotate(0)}40%{transform:translateY(-5px) rotate(-5deg)}75%{transform:translateY(-2px) rotate(4deg)}}
-@keyframes markdesk-pet-delight{0%{transform:translateY(0) rotate(0) scale(1)}30%{transform:translateY(-13px) rotate(-6deg) scale(1.08)}58%{transform:translateY(0) rotate(5deg) scale(1.02)}78%{transform:translateY(-6px) rotate(-2deg) scale(1.04)}100%{transform:translateY(0) rotate(0) scale(1)}}
-@media(prefers-reduced-motion:reduce){.capture-pet img,.capture-pet:hover img,.capture-pet[data-mood] img,.capture-pet[data-animation][data-mood] img{animation:none;transform:none;transition:none;}}
+/* Quiet tiled color wash; the single hovered tile lifts into a muted theme tint. */
+.content.workspace-active{position:relative;isolation:isolate;}
+.ambient-boxes{display:none;position:absolute;z-index:0;inset:0;padding:10px;grid-template-columns:repeat(var(--ambient-columns,8),minmax(0,1fr));grid-template-rows:repeat(var(--ambient-rows,6),minmax(0,1fr));gap:9px;overflow:hidden;pointer-events:none;animation:none!important;}
+.content.workspace-active>.ambient-boxes{display:grid;}
+.ambient-box{min-width:0;min-height:0;border:1px solid color-mix(in srgb,var(--line) 34%,transparent);border-radius:10px;background:color-mix(in srgb,var(--accent-soft) 12%,var(--bg));transition:background-color .24s ease,border-color .24s ease,box-shadow .24s ease;}
+.ambient-box.is-lit{background:color-mix(in srgb,var(--accent-soft) 78%,var(--surface));border-color:color-mix(in srgb,var(--accent) 18%,var(--line));box-shadow:0 4px 16px color-mix(in srgb,var(--accent) 5%,transparent);}
+.content.workspace-active>*:not(.ambient-boxes){position:relative;z-index:1;}
+@media(prefers-reduced-motion:reduce){.ambient-box{transition:none;}}

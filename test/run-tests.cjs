@@ -138,7 +138,7 @@ test('theme toggle is an icon beside search, and the library list owns sidebar s
 test('Workspace is not marked as the current section while a document is open', () => {
   const source = section(app, 'function showView(view,preserveDocument=false,skipHistory=false){', '\nfunction smartDefaultCollectionName');
   const makeNode = () => ({ hidden:false, classList:{toggle(name,value){this[name]=value}}, setAttribute(name,value){this[name]=value}, removeAttribute(name){delete this[name]} });
-  const nodes = new Map(['#crumbTitle','#dirtyDot','#saveState'].map(id=>[id,makeNode()]));
+  const nodes = new Map(['#crumbTitle','#dirtyDot','#saveState','#content'].map(id=>[id,makeNode()]));
   const nav = ['workspace','documents','collections','settings'].map(view=>Object.assign(makeNode(),{dataset:{view}}));
   const welcome=makeNode(),editorView=makeNode(),libraryView=makeNode(),settingsView=makeNode();
   const mount=new Function('$','$$','welcome','editorView','libraryView','settingsView','nav',`let activeView='workspace',restoringNavigation=false,currentId='doc-1',sharedView=false;const rememberNavigation=()=>{},renderLibrary=()=>{},syncJourneyBack=()=>{};${source};return {showView,nav}`)(id=>nodes.get(id),()=>nav,welcome,editorView,libraryView,settingsView,nav);
@@ -175,9 +175,14 @@ test('workspace uses a cursor-reactive abstract backdrop without object imagery'
   const ambient = fs.readFileSync(path.join(root, 'ambient.js'), 'utf8');
   assert.match(html, /type=\"module\" src=\"ambient\.js/);
   assert.doesNotMatch(html, /welcomeScene|welcome-ambient|ambient-fallback/);
-  assert.match(design, /radial-gradient\(560px circle at var\(--pointer-x\) var\(--pointer-y\)/);
-  assert.match(design, /\.main\.is-interacting::before/);
-  assert.match(ambient, /querySelector\('\.main'\)/);
+  assert.match(design, /linear-gradient\(118deg,transparent/);
+  assert.doesNotMatch(design, /radial-gradient\(560px circle/);
+  assert.match(design, /\.content\.workspace-active::before/);
+  assert.match(design, /\.content\.workspace-active\.is-interacting::before/);
+  assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);
+  assert.match(ambient, /querySelector\('#content'\)/);
+  assert.match(ambient, /classList\.contains\('workspace-active'\)/);
+  assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
   assert.match(design, /prefers-reduced-motion:reduce/);
   assert.match(ambient, /pointermove/);
   assert.match(ambient, /requestAnimationFrame/);

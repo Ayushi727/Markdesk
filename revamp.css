@@ -275,8 +275,8 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 @keyframes workspace-mesh-breathe{0%{background-position:42% 42%,62% 58%,72% 36%,center}50%{background-position:47% 47%,56% 63%,68% 41%,center}100%{background-position:44% 50%,61% 54%,75% 33%,center}}
 @media(prefers-reduced-motion:reduce){.content.workspace-active::before{animation:none;transition:none;}}
 
-/* The transparent loop stays tucked in the Markdown editor corner. */
-.editor-pane{position:relative;}
-.editor-companion{position:absolute;z-index:2;top:46px;right:14px;width:92px;height:92px;object-fit:contain;pointer-events:none;}
-.editor-pane textarea{padding-right:116px;}
-@media(max-width:700px){.editor-companion{top:46px;right:12px;width:76px;height:76px;}.editor-pane textarea{padding-right:100px;}}
+/* Keep the transparent loop visible on the capture screen, beside the input text. */
+.capture-box{position:relative;}
+.capture-companion{position:absolute;z-index:2;top:12px;right:14px;width:96px;height:96px;object-fit:contain;pointer-events:none;}
+.capture-box textarea{padding-right:124px;}
+@media(max-width:700px){.capture-companion{top:10px;right:10px;width:76px;height:76px;}.capture-box textarea{padding-right:100px;}}

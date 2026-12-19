@@ -182,16 +182,17 @@ test('workspace backdrop is a stable atmospheric wash rather than a selected til
   assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
 });
 
-test('The old capture avatar is removed and the supplied transparent loop is pinned to the Markdown editor', () => {
+test('The old capture avatar is removed and the supplied transparent loop is visible in the capture text area', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   assert.ok(!html.includes('id="capturePet"'), 'the previous capture avatar must be removed');
   assert.ok(!html.includes('class="pet-rig"'), 'the old inline SVG rig must be removed');
-  assert.ok(html.includes('<video class="editor-companion" autoplay loop muted playsinline'));
+  assert.ok(html.includes('<video class="capture-companion" autoplay loop muted playsinline'));
   assert.ok(html.includes('assets/markdesk-companion-seated-noscarf-loop-transparent.webm'));
-  assert.ok(html.indexOf('class="editor-companion"') > html.indexOf('class="pane editor-pane"'));
-  assert.ok(design.includes('.editor-companion{position:absolute'));
-  assert.ok(design.includes('.editor-pane textarea{padding-right:116px;}'));
+  assert.ok(html.indexOf('class="capture-companion"') < html.indexOf('class="capture-bottom"'));
+  assert.ok(design.includes('.capture-companion{position:absolute'));
+  assert.ok(design.includes('.capture-box textarea{padding-right:124px;}'));
+  assert.ok(!html.includes('class="editor-companion"'), 'the animation belongs on the visible capture screen');
   assert.ok(!app.includes('setPetMood'), 'the removed capture avatar must have no stale event hooks');
 });
 

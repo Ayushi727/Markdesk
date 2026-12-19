@@ -199,7 +199,8 @@ test('workspace uses a full-column procedural flow field, not a scene image, and
   assert.match(flow, /main\.addEventListener\('pointerenter',event=>interact\(event\)/);
   assert.match(flow, /main\.addEventListener\('pointermove',event=>interact\(event\)/);
   assert.match(flow, /pointerInside\?\.95:pointerEnergy/);
-  assert.match(flow, /ctx\.strokeStyle=lastReactive;ctx\.lineWidth=1\.3/);
+  assert.match(flow, /const steps=Math\.max\(96,Math\.min\(200,Math\.ceil\(width\/8\)\)\)/);
+  assert.match(flow, /nearPointer\?2\.2/);
   assert.match(flow, /function fieldPoint\(x,y,time\)/);
   assert.doesNotMatch(flow, /pointerdown|pulses|ring|ripple/i);
   assert.match(app, /document\.addEventListener\('visibilitychange',sync\)/);

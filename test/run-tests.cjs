@@ -182,16 +182,21 @@ test('workspace backdrop is a stable atmospheric wash rather than a selected til
   assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
 });
 
-test('The old capture avatar is removed and the supplied transparent loop is visible in the capture text area', () => {
+test('The old capture avatar is replaced by a responsive companion perched on the capture card', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   assert.ok(!html.includes('id="capturePet"'), 'the previous capture avatar must be removed');
   assert.ok(!html.includes('class="pet-rig"'), 'the old inline SVG rig must be removed');
+  assert.ok(html.includes('<div class="capture-stage"><div class="capture-box" id="dropZone">'));
   assert.ok(html.includes('<video class="capture-companion" autoplay loop muted playsinline'));
   assert.ok(html.includes('assets/markdesk-companion-seated-noscarf-loop-transparent.webm'));
-  assert.ok(html.indexOf('class="capture-companion"') < html.indexOf('class="capture-bottom"'));
-  assert.ok(design.includes('.capture-companion{position:absolute'));
-  assert.ok(design.includes('.capture-box textarea{padding-right:124px;}'));
+  assert.ok(html.indexOf('class="capture-companion"') > html.indexOf('id="dropZone"'));
+  assert.ok(html.indexOf('class="capture-companion"') < html.indexOf('class="quick-row"'));
+  assert.ok(design.includes('.capture-stage{position:relative'));
+  assert.ok(design.includes('bottom:calc(100% - clamp(8px,1vw,14px))'));
+  assert.ok(design.includes('width:clamp(82px,10vw,122px)'));
+  assert.ok(design.includes('@media(max-width:700px){.capture-stage'));
+  assert.ok(design.includes('@media(max-width:360px){.capture-stage'));
   assert.ok(!html.includes('class="editor-companion"'), 'the animation belongs on the visible capture screen');
   assert.ok(!app.includes('setPetMood'), 'the removed capture avatar must have no stale event hooks');
 });

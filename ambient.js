@@ -1,4 +1,4 @@
-const workspace = document.querySelector('.main');
+const workspace = document.querySelector('#content');
 const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -17,6 +17,7 @@ if (workspace && canHover && !reducedMotion) {
   };
 
   workspace.addEventListener('pointermove', event => {
+    if (!workspace.classList.contains('workspace-active')) return;
     pointer = { x: event.clientX, y: event.clientY };
     workspace.classList.add('is-interacting');
     if (frame) return;

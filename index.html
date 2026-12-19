@@ -86,7 +86,7 @@
     }
   </style>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="revamp.css?v=workspace-tiles-avatar-v1">
+  <link rel="stylesheet" href="revamp.css?v=atmosphere-svg-rig-v2">
   <script>(function(){try{const saved=localStorage.getItem('markdesk-theme');if(saved==='dark'||(saved!=='light'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','dark')}catch(e){if(window.matchMedia?.('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark')}})();</script>
 </head>
 <body>
@@ -158,7 +158,61 @@
         <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>A CLEARER PLACE FOR YOUR IDEAS</div>
         <h1>Turn rough material<br><em>into ready-to-use Markdown.</em></h1>
         <p>Paste notes, copied web pages, tables, or files. Get clean, editable Markdown with a live preview—then organize, export, or share a read-only snapshot. Your library stays on this device unless you choose to share.</p>
-        <button class="capture-pet" id="capturePet" type="button" data-mood="idle" aria-label="Change companion animation. Current style: standard." title="Change companion animation. Current style: standard. Click to choose another style."><img src="assets/markdown-pet.png" alt="" width="96" height="96" decoding="async"></button>
+        <button class="capture-pet" id="capturePet" type="button" data-mood="idle" data-animation="standard" aria-label="Change companion animation. Current style: standard." title="Change companion animation. Current style: standard. Click to choose another style.">
+          <svg class="pet-rig" viewBox="0 0 176 170" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="pet-paper" x1=".08" y1=".06" x2=".88" y2=".92"><stop stop-color="#fffaf0"/><stop offset=".52" stop-color="#f3e7d2"/><stop offset="1" stop-color="#d9c8ad"/></linearGradient>
+              <linearGradient id="pet-fold" x1=".2" y1="0" x2=".82" y2="1"><stop stop-color="#fffdf6"/><stop offset=".58" stop-color="#f3e7d4"/><stop offset="1" stop-color="#cfc0a8"/></linearGradient>
+              <linearGradient id="pet-hair" x1=".12" y1=".08" x2=".9" y2=".96"><stop stop-color="#e6b9ed"/><stop offset=".34" stop-color="#bd8dce"/><stop offset=".72" stop-color="#9670af"/><stop offset="1" stop-color="#6d527f"/></linearGradient>
+              <linearGradient id="pet-hair-light" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f2c9f2"/><stop offset="1" stop-color="#b77acb"/></linearGradient>
+              <radialGradient id="pet-skin" cx=".38" cy=".27" r=".82"><stop stop-color="#fff0df"/><stop offset=".62" stop-color="#f4cdb5"/><stop offset="1" stop-color="#dc9f8b"/></radialGradient>
+              <linearGradient id="pet-cloth" x1=".1" y1="0" x2=".85" y2="1"><stop stop-color="#fffdf4"/><stop offset=".55" stop-color="#f0e8d8"/><stop offset="1" stop-color="#d2c6b4"/></linearGradient>
+              <linearGradient id="pet-sage" x1=".12" y1="0" x2=".8" y2="1"><stop stop-color="#c3ccb1"/><stop offset=".55" stop-color="#9da88c"/><stop offset="1" stop-color="#77836f"/></linearGradient>
+              <radialGradient id="pet-iris" cx=".36" cy=".24" r=".8"><stop stop-color="#cf9ad6"/><stop offset=".55" stop-color="#8e5da0"/><stop offset="1" stop-color="#513c69"/></radialGradient>
+            </defs>
+            <ellipse class="pet-shadow" cx="88" cy="162" rx="43" ry="5" fill="#4c3e56" opacity=".12"/>
+            <g class="pet-body">
+              <path d="M33 164c1-25 7-39 22-47l17-9h32l18 9c14 8 20 23 21 47z" fill="url(#pet-cloth)" stroke="#817466" stroke-width="1.35"/>
+              <path d="M70 111c4 12 11 18 18 18s14-6 18-18l16 8c-5 18-17 27-34 28-17-1-29-10-34-28z" fill="url(#pet-sage)" stroke="#727c68" stroke-width="1.2"/>
+              <path d="M58 128c8 9 18 13 30 13s23-4 31-13M42 151c7-5 13-7 19-8m57 0c7 1 12 3 18 8" fill="none" stroke="#c8baa4" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>
+              <path d="M65 145c7 2 13 3 23 3s17-1 24-3" fill="none" stroke="#fffdf8" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
+              <path d="M111 133l13 2-2 14-13-2z" fill="#c1ae87" stroke="#81745f" stroke-width="1"/>
+              <path d="M116 136v9m-4-4h8" stroke="#51473d" stroke-width="1.4" stroke-linecap="round"/>
+            </g>
+            <g class="pet-head">
+              <path d="M47 64c-3-21 5-38 19-47 13-8 31-10 46-3 18 8 27 24 25 47l-5 28c-3 21-16 36-36 38-22 2-39-12-44-33z" fill="url(#pet-paper)" stroke="#897966" stroke-width="1.45"/>
+              <path d="M52 61c1-18 9-31 21-38 11-7 25-9 37-4 12 5 20 16 23 31-12-6-21-14-28-22-10 11-24 18-53 33z" fill="#fffaf0" opacity=".58"/>
+              <path d="M50 74c-9-5-16 2-13 13 2 8 8 13 16 12m72-25c10-5 16 2 14 12-2 8-8 13-16 13" fill="url(#pet-skin)" stroke="#9a7469" stroke-width="1.1"/>
+              <path d="M49 68c-2-21 8-36 24-44 16-8 37-5 49 7 10 10 13 24 9 40-5-4-7-12-8-20-9 4-18 3-26-3-7 8-22 13-48 20z" fill="url(#pet-hair)" stroke="#70547c" stroke-width="1.35"/>
+              <path d="M54 64c8-21 21-29 35-30m27 4c8 6 12 14 13 23" fill="none" stroke="#f5d7f1" stroke-width="2.4" stroke-linecap="round" opacity=".72"/>
+              <path d="M57 60c-5 15-6 27-3 39 3 15 16 26 33 27 18 1 32-10 36-26 3-11 2-25-3-38-9 2-18 0-26-6-9 8-22 12-37 13z" fill="url(#pet-skin)" stroke="#9a7469" stroke-width="1.25"/>
+              <path d="M61 93c3 2 7 3 11 3m31 0c4 0 8-1 11-3" fill="none" stroke="#d39186" stroke-width="1" stroke-linecap="round" opacity=".55"/>
+              <ellipse cx="67" cy="94" rx="7" ry="3.4" fill="#e99b9d" opacity=".28"/>
+              <ellipse cx="109" cy="94" rx="7" ry="3.4" fill="#e99b9d" opacity=".28"/>
+              <g class="pet-brows" fill="none" stroke="#654c68" stroke-width="2.3" stroke-linecap="round">
+                <path class="pet-brow-left" d="M59 72c5-4 11-5 17-2"/><path class="pet-brow-right" d="M99 70c6-3 12-2 17 2"/>
+              </g>
+              <g class="pet-eyes">
+                <g class="pet-eye pet-eye-left"><ellipse cx="69" cy="81" rx="8.2" ry="9.6" fill="#fffaf2"/><ellipse cx="70" cy="82" rx="5.7" ry="7.2" fill="url(#pet-iris)"/><ellipse cx="70.4" cy="83" rx="2.8" ry="4.1" fill="#33283d"/><circle cx="68" cy="78.6" r="2.1" fill="#fff"/><circle cx="73" cy="85" r=".9" fill="#f5d7f1"/></g>
+                <g class="pet-eye pet-eye-right"><ellipse cx="105" cy="81" rx="8.2" ry="9.6" fill="#fffaf2"/><ellipse cx="104" cy="82" rx="5.7" ry="7.2" fill="url(#pet-iris)"/><ellipse cx="103.6" cy="83" rx="2.8" ry="4.1" fill="#33283d"/><circle cx="102" cy="78.6" r="2.1" fill="#fff"/><circle cx="107" cy="85" r=".9" fill="#f5d7f1"/></g>
+                <path d="M60 78c2-8 14-10 19-2m19 0c5-8 17-6 19 2" fill="none" stroke="#513e51" stroke-width="1.7" stroke-linecap="round"/>
+              </g>
+              <g class="pet-lids" fill="none" stroke="#9a655f" stroke-width="2.4" stroke-linecap="round"><path d="M61 82c4 4 11 4 16 0m20 0c4 4 11 4 16 0"/></g>
+              <path class="pet-mouth pet-mouth-idle" d="M78 104c5 5 14 5 20-1" fill="none" stroke="#9f5f62" stroke-width="2" stroke-linecap="round"/>
+              <path class="pet-mouth pet-mouth-listening" d="M79 104c5 3 11 3 16 0" fill="none" stroke="#9f5f62" stroke-width="1.8" stroke-linecap="round"/>
+              <path class="pet-mouth pet-mouth-thinking" d="M81 105c4 1 8 1 12-1" fill="none" stroke="#9f5f62" stroke-width="1.8" stroke-linecap="round"/>
+              <ellipse class="pet-mouth pet-mouth-curious" cx="88" cy="105" rx="2.3" ry="3.1" fill="#a45f66"/>
+              <path class="pet-mouth pet-mouth-delight" d="M77 102c5 10 17 11 23 0-7 4-15 4-23 0z" fill="#a64f5c" stroke="#95535a" stroke-width=".8"/>
+              <path d="M86 99c1-3 3-4 4-1" fill="none" stroke="#ce9883" stroke-width="1" stroke-linecap="round"/>
+              <path d="M52 65c-4-15 1-30 12-38 8-6 18-8 28-7-10 11-15 22-17 34-7 6-15 10-23 11z" fill="url(#pet-hair-light)" stroke="#775b85" stroke-width="1.1"/>
+              <path d="M71 51c4-9 10-16 18-21 5 8 12 13 23 17-9 4-19 4-29 1-5 9-14 15-26 18 5-4 10-9 14-15z" fill="url(#pet-hair)" stroke="#765a83" stroke-width="1.15"/>
+              <path d="M63 48c5-7 10-11 16-14m22 16c4 3 9 5 14 5" fill="none" stroke="#f0c9ed" stroke-width="1.8" stroke-linecap="round" opacity=".75"/>
+              <path d="M38 59c7-23 22-39 44-47 20-7 39-2 55 13 9 8 14 17 15 29-15-3-30-12-44-25-12 16-34 28-70 38z" fill="url(#pet-fold)" stroke="#897966" stroke-width="1.5"/>
+              <path d="M45 58c17-5 33-14 47-29 11 9 22 16 35 20M53 43c9-13 22-21 38-26" fill="none" stroke="#c3b299" stroke-width="1.1" stroke-linecap="round" opacity=".78"/>
+              <path d="M58 32c5-7 12-12 21-15m47 23c4 5 7 9 8 15" fill="none" stroke="#fffdf6" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+            </g>
+          </svg>
+        </button>
         <div class="capture-box" id="dropZone"><textarea id="captureInput" placeholder="Paste notes, copied web content, a table, or Markdown to clean up…" aria-label="Paste content to capture"></textarea><div class="capture-bottom"><span>Use Ctrl/⌘ + V to paste <span class="capture-or">·</span> or drop a file</span><button class="button primary" id="startEditing">Clean up & open <svg class="ico"><use href="#i-share"/></svg></button></div></div>
         <div class="quick-row"><button class="quick-action" id="sampleBtn"><span class="quick-icon"><svg class="ico"><use href="#i-wand"/></svg></span><span><b>Open a worked example</b><small>Explore the editor and preview</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importAction"><span class="quick-icon"><svg class="ico"><use href="#i-upload"/></svg></span><span><b>Import files</b><small>Turn one or more files into Markdown</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="importUrlAction"><span class="quick-icon"><svg class="ico"><use href="#i-link"/></svg></span><span><b>Import from URL</b><small>Use a direct-download link</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button><button class="quick-action" id="mergeAction"><span class="quick-icon"><svg class="ico"><use href="#i-copy"/></svg></span><span><b>Combine documents</b><small>Join drafts without losing the originals</small></span><span class="arrow"><svg class="ico"><use href="#i-share"/></svg></span></button></div>
         <div class="recent-heading"><span>Pick up where you left off <span id="recentCount" class="recent-count">0</span></span><button id="seeAll">See all <svg class="ico"><use href="#i-arrow-right"/></svg></button></div>
@@ -188,7 +242,6 @@
 <div class="menu-pop hidden" id="exportMenu"><button data-export="md"><svg class="ico"><use href="#i-file"/></svg>Markdown <small>.md</small></button><button data-export="txt"><svg class="ico"><use href="#i-file"/></svg>Plain text <small>.txt</small></button><button data-export="html"><svg class="ico"><use href="#i-link"/></svg>HTML <small>.html</small></button><button data-export="json"><svg class="ico"><use href="#i-copy"/></svg>Structured JSON <small>.json</small></button><button data-export="csv"><svg class="ico"><use href="#i-table"/></svg>CSV table <small>.csv</small></button><button data-export="pdf"><svg class="ico"><use href="#i-download"/></svg>Download PDF <small>.pdf</small></button></div>
 <div class="menu-pop hidden" id="editorActionsMenu"><button data-editor-action="copy"><svg class="ico"><use href="#i-copy"/></svg>Copy Markdown</button><button data-editor-action="validate"><svg class="ico"><use href="#i-check"/></svg>Check document</button><button data-editor-action="links"><svg class="ico"><use href="#i-link"/></svg>Extract links</button><button data-editor-action="toc"><svg class="ico"><use href="#i-list"/></svg>Copy table of contents</button><button data-editor-action="merge"><svg class="ico"><use href="#i-merge"/></svg>Merge saved documents</button><button data-editor-action="table"><svg class="ico"><use href="#i-table"/></svg>Convert pasted CSV</button><button data-editor-action="import"><svg class="ico"><use href="#i-upload"/></svg>Add files to this document</button></div>
 <script src="pdf-export.js"></script>
-<script src="app.js?v=avatar-css-v1"></script>
-<script type="module" src="ambient.js?v=workspace-tiles-avatar-v1"></script>
+<script src="app.js?v=svg-companion-v2"></script>
 </body>
 </html>

@@ -175,7 +175,8 @@ test('workspace uses a cursor-reactive abstract backdrop without object imagery'
   const ambient = fs.readFileSync(path.join(root, 'ambient.js'), 'utf8');
   assert.match(html, /type=\"module\" src=\"ambient\.js/);
   assert.doesNotMatch(html, /welcomeScene|welcome-ambient|ambient-fallback/);
-  assert.match(design, /linear-gradient\(118deg,transparent/);
+  assert.match(design, /linear-gradient\(118deg,transparent 5%,color-mix\(in srgb,var\(--accent\) 13%/);
+  assert.match(design, /\.content\.workspace-active\.is-interacting::before\{opacity:1/);
   assert.doesNotMatch(design, /radial-gradient\(560px circle/);
   assert.match(design, /\.content\.workspace-active::before/);
   assert.match(design, /\.content\.workspace-active\.is-interacting::before/);
@@ -188,7 +189,39 @@ test('workspace uses a cursor-reactive abstract backdrop without object imagery'
   assert.match(ambient, /requestAnimationFrame/);
   assert.match(ambient, /prefers-reduced-motion/);
   assert.match(ambient, /--pointer-x/);
+  assert.match(ambient, /\* 52\)/, 'hover should move the broad background field enough to be perceptible');
   assert.doesNotMatch(ambient, /three\.module|TorusKnotGeometry|makeCard/);
+});
+
+test('Markdown pet is a transparent, animation-ready companion above the capture box', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
+  const petPath = path.join(root, 'assets', 'markdown-pet.png');
+  const pet = fs.readFileSync(petPath);
+  assert.match(html, /class="capture-pet"[^>]*><img src="assets\/markdown-pet\.png"/);
+  assert.ok(pet.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])), 'pet asset should be PNG');
+  assert.equal(pet[25], 6, 'pet PNG should carry an alpha channel');
+  assert.match(design, /@keyframes markdesk-pet-idle/);
+  assert.match(design, /@keyframes markdesk-pet-greet/);
+  assert.match(design, /@keyframes markdesk-pet-delight/);
+  assert.match(design, /animation:markdesk-pet-idle 3\.1s ease-in-out infinite/);
+  assert.match(design, /data-mood="thinking"/);
+  assert.match(app, /function setPetMood\(mood,duration=0\)/);
+  assert.match(app, /petAnimationStyles=\['standard','playful','gentle'\]/);
+  assert.match(app, /localStorage\.setItem\('markdeskPetAnimation',style\)/);
+  assert.match(app, /capturePet'\)\.addEventListener\('click',cyclePetAnimationStyle\)/);
+  assert.match(design, /@keyframes markdesk-pet-playful/);
+  assert.match(design, /@keyframes markdesk-pet-gentle/);
+  assert.match(app, /captureInput'\)\.addEventListener\('input',\(\)=>setPetMood/);
+  assert.match(app, /captureInput'\)\.addEventListener\('paste',\(\)=>setPetMood\('delight'/);
+  assert.match(app, /dropZone'\)\.addEventListener\('dragenter',\(\)=>setPetMood\('curious'/);
+  assert.match(app, /sampleBtn'\)\.addEventListener\('click',\(\)=>setPetMood\('delight'/);
+  assert.match(app, /importAction'\)\.onclick=\(\)=>\{setPetMood\('curious'/);
+  assert.match(design, /\.capture-pet\[data-mood="listening"\]/);
+  assert.match(design, /\.capture-pet\[data-mood="thinking"\]/);
+  assert.match(design, /\.capture-pet\[data-mood="curious"\]/);
+  assert.match(design, /\.capture-pet\[data-mood="delight"\]/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.capture-pet img/);
 });
 
 test('cross-tab document writes reject stale revisions without replacing newer data', async () => {
@@ -791,7 +824,7 @@ test('Vercel builds the static site, exposes the share API, and rewrites short l
   const result = spawn(process.execPath, ['build.mjs'], { cwd: root, stdio: 'ignore' });
   const [code] = await once(result, 'exit');
   assert.equal(code, 0);
-  for (const file of ['index.html', 'styles.css', 'revamp.css', 'app.js', 'ambient.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg']) {
+  for (const file of ['index.html', 'styles.css', 'revamp.css', 'app.js', 'ambient.js', 'pdf-export.js', 'site.webmanifest', 'assets/favicon.svg', 'assets/markdown-pet.png']) {
     assert.ok(fs.existsSync(path.join(root, 'dist', file)), `missing build output: ${file}`);
   }
   for (const file of ['server.mjs', 'README.md', 'package.json', 'test/run-tests.cjs']) {
@@ -822,6 +855,7 @@ test('static server allows app files but hides repository helpers and rejects ba
   const base = `http://127.0.0.1:${port}`;
   assert.equal((await fetch(base)).status, 200);
   assert.equal((await fetch(`${base}/assets/favicon.svg`)).status, 200);
+  assert.equal((await fetch(`${base}/assets/markdown-pet.png`)).status, 200);
   assert.equal((await fetch(`${base}/revamp.css`)).status, 200);
   assert.equal((await fetch(`${base}/ambient.js`)).status, 200);
   assert.equal((await fetch(`${base}/vendor/three.module.js`)).status, 404);

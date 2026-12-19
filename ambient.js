@@ -30,9 +30,9 @@ if (workspace && canHover && !reducedMotion) {
       const y = Math.min(1, Math.max(0, (pointer.y - rect.top) / rect.height));
       workspace.style.setProperty('--pointer-x', `${(x * 100).toFixed(1)}%`);
       workspace.style.setProperty('--pointer-y', `${(y * 100).toFixed(1)}%`);
-      workspace.style.setProperty('--ambient-x', `${((x - .5) * 12).toFixed(1)}px`);
-      workspace.style.setProperty('--ambient-y', `${((y - .5) * 9).toFixed(1)}px`);
-      workspace.style.setProperty('--ambient-angle', `${((x - .5) * 1.2).toFixed(2)}deg`);
+      workspace.style.setProperty('--ambient-x', `${((x - .5) * 52).toFixed(1)}px`);
+      workspace.style.setProperty('--ambient-y', `${((y - .5) * 38).toFixed(1)}px`);
+      workspace.style.setProperty('--ambient-angle', `${((x - .5) * 2.4).toFixed(2)}deg`);
     });
   });
 

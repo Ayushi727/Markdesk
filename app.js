@@ -362,7 +362,13 @@ async function readFiles(files,mode=importMode){
     toast(`Imported ${imports.length} file${imports.length===1?'':'s'} into one document`);
   }
 }
-function capture(text,html=''){const value=normalize(detectAndConvert(text,html));if(!value.trim()){toast('Paste or drop some content first');return}createDocument(value,'Untitled document')}
+function capture(text,html=''){const value=normalize(detectAndConvert(text,html));if(!value.trim()){setPetMood('curious',900);toast('Paste or drop some content first');return}setPetMood('delight',800);createDocument(value,'Untitled document')}
+let petMoodTimer=null;
+function restingPetMood(){const input=$('#captureInput');return document.activeElement===input?(input.value.trim()?'thinking':'listening'):'idle'}
+function setPetMood(mood,duration=0){const pet=$('#capturePet');if(!pet)return;clearTimeout(petMoodTimer);pet.dataset.mood=mood;if(duration)petMoodTimer=setTimeout(()=>{pet.dataset.mood=restingPetMood()},duration)}
+const petAnimationStyles=['standard','playful','gentle'];
+function setPetAnimationStyle(style){const pet=$('#capturePet');if(!petAnimationStyles.includes(style))style='standard';if(!pet)return;pet.dataset.animation=style;const label=`Change companion animation. Current style: ${style}.`;pet.setAttribute('aria-label',label);pet.title=`${label} Click to choose another style.`;try{localStorage.setItem('markdeskPetAnimation',style)}catch{}}
+function cyclePetAnimationStyle(){const pet=$('#capturePet'),current=petAnimationStyles.indexOf(pet?.dataset.animation||'standard');setPetAnimationStyle(petAnimationStyles[(current+1)%petAnimationStyles.length]);setPetMood('delight',900)}
 function insertTextAtSelection(field,text){const start=field.selectionStart??field.value.length,end=field.selectionEnd??start;field.setRangeText(text,start,end,'end');field.dispatchEvent(new Event('input',{bubbles:true}))}
 function showDeleteConfirmation(ids){const unique=[...new Set(ids)].filter(id=>docs.some(d=>d.id===id)),box=$('#bulkDeleteConfirm');if(!unique.length){toast('Select documents to delete');return}box.innerHTML=`<span>Delete ${unique.length} selected document${unique.length===1?'':'s'}?</span><button class=\"button subtle\" id=\"cancelBulkDelete\">Keep documents</button><button class=\"button danger\" id=\"confirmBulkDelete\">Delete selected</button>`;box.classList.remove('hidden');$('#cancelBulkDelete').onclick=()=>box.classList.add('hidden');$('#confirmBulkDelete').onclick=()=>deleteDocuments(unique)}
 function showDeleteCollectionsConfirmation(ids){const unique=[...new Set(ids)].filter(id=>collections.some(c=>c.id===id)),box=$('#bulkDeleteConfirm');if(!unique.length){toast('Select collections to delete');return}const affected=docs.filter(d=>unique.includes(d.collectionId)).length;box.innerHTML=`<span>Delete ${unique.length} selected collection${unique.length===1?'':'s'}? ${affected?`${affected} document${affected===1?'':'s'} will stay in your library, unfiled.`:'Your documents will stay in your library.'}</span><button class=\"button subtle\" id=\"cancelBulkDelete\">Keep collections</button><button class=\"button danger\" id=\"confirmBulkDelete\">Delete selected</button>`;box.classList.remove('hidden');$('#cancelBulkDelete').onclick=()=>box.classList.add('hidden');$('#confirmBulkDelete').onclick=()=>deleteCollections(unique)}
@@ -519,6 +525,15 @@ window.addEventListener('hashchange',()=>{handleHashNavigation()});
 $('#backHome').onclick=navigateHome;
 $('#undoBtn').onclick=undoEditor;$('#redoBtn').onclick=redoEditor;
 $('#startEditing').onclick=()=>capture($('#captureInput').value);
+try{setPetAnimationStyle(localStorage.getItem('markdeskPetAnimation')||'standard')}catch{setPetAnimationStyle('standard')}
+$('#capturePet').addEventListener('click',cyclePetAnimationStyle);
+$('#captureInput').addEventListener('focus',()=>setPetMood($('#captureInput').value.trim()?'thinking':'listening'));
+$('#captureInput').addEventListener('input',()=>setPetMood($('#captureInput').value.trim()?'thinking':'listening'));
+$('#captureInput').addEventListener('blur',()=>setPetMood('idle'));
+$('#captureInput').addEventListener('paste',()=>setPetMood('delight',1400));
+$('#dropZone').addEventListener('dragenter',()=>setPetMood('curious'));
+$('#dropZone').addEventListener('dragleave',event=>{if(!event.relatedTarget||!$('#dropZone').contains(event.relatedTarget))setPetMood(restingPetMood())});
+$('#dropZone').addEventListener('drop',()=>setPetMood('delight',1400));
 $('#captureInput').addEventListener('paste',e=>{const html=e.clipboardData?.getData('text/html')||'',text=e.clipboardData?.getData('text/plain')||'';if(html&&/<(?:h[1-6]|p|ul|ol|table|blockquote|pre|strong|a)\b/i.test(html)){e.preventDefault();insertTextAtSelection($('#captureInput'),detectAndConvert(text,html));toast('Rich content converted')}});
 $('#captureInput').addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')capture(e.target.value)});
 editor.addEventListener('input',()=>{if(currentId){undoStack.push(savedState);if(undoStack.length>30)undoStack.shift();redoStack=[];savedState=editor.value}renderPreview();markEdit()});
@@ -561,11 +576,11 @@ $('#findPrev').onclick=findPrevious;
 $('#findNext').onclick=findNext;
 $('#replaceBtn').onclick=()=>{const q=$('#findInput').value;if(!q)return;if(sharedView){toast('This snapshot is read-only. Make a copy to edit it.');return}undoStack.push(editor.value);redoStack=[];editor.value=editor.value.split(q).join($('#replaceInput').value);matchIdx=-1;renderPreview();markEdit();toast('Replacement complete')};
 $('#addFiles').onclick=e=>{openPopover(e.currentTarget,'<div class="pop-title">ADD TO THIS DOCUMENT</div><button class="pop-item" id="addLocalFiles"><svg class="ico"><use href="#i-upload"/></svg><div class="pop-label"><b>Choose files</b><small>From this device</small></div></button><button class="pop-item" id="addUrlFile"><svg class="ico"><use href="#i-link"/></svg><div class="pop-label"><b>Import from URL</b><small>Public direct-download link</small></div></button>');$('#addLocalFiles').onclick=()=>{closePopover();beginImport('append')};$('#addUrlFile').onclick=()=>{closePopover();showURLImport('append')}};
-$('#fileInput').onchange=e=>{readFiles([...e.target.files]);e.target.value=''};
+$('#fileInput').onchange=e=>{const files=[...e.target.files];if(files.length&&!$('#welcome').classList.contains('hidden'))setPetMood('delight',1400);readFiles(files);e.target.value=''};
 for(const zone of [$('#dropZone'),$('.editor-pane')]){zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('dragging')});zone.addEventListener('dragleave',()=>zone.classList.remove('dragging'));zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('dragging');if(e.dataTransfer.files.length){readFiles([...e.dataTransfer.files],zone===$('.editor-pane')?'append':'combine');return}const html=e.dataTransfer.getData('text/html'),text=e.dataTransfer.getData('text/plain');if(zone===$('#dropZone'))capture(text,html);else insertAtCursor(detectAndConvert(text,html))})}
-$('#importAction').onclick=()=>beginImport('combine');
-$('#importUrlAction').onclick=()=>showURLImport('combine');
-$('#mergeAction').onclick=()=>mergeDialog(undefined,$('#mergeAction'));
+$('#importAction').onclick=()=>{setPetMood('curious',4200);beginImport('combine')};
+$('#importUrlAction').onclick=()=>{setPetMood('curious',4200);showURLImport('combine')};
+$('#mergeAction').onclick=()=>{setPetMood('curious',900);mergeDialog(undefined,$('#mergeAction'))};
 $('#bulkMerge').onclick=()=>mergeDialog([...selected],$('#bulkMerge'));
 $('#librarySearch').oninput=()=>activeView==='collections'?renderLibrary('collections'):filterLibrary();$('#collectionFilter').onchange=filterLibrary;
 $('#libraryList').addEventListener('keydown',e=>{const target=e.target.closest('.row-title[role="button"]');if(target&&(e.key==='Enter'||e.key===' ')){e.preventDefault();target.click()}});
@@ -755,6 +770,7 @@ $('#bulkMove').onclick=()=>{if(!selected.size){toast('Select documents first');r
 $('#renameCollection').onclick=()=>currentId&&chooseCollection(currentId,$('#renameCollection'));
 $('#docMenu').onclick=()=>currentId&&showDocMenu(currentId,$('#docMenu'));
 $('#sampleBtn').onclick=()=>createDocument('# Research brief: urban heat\n\n## Working question\nHow does street-tree cover affect pedestrian heat exposure during the afternoon?\n\n## Field notes\n- Compare shaded and unshaded routes\n- Record temperature and time of day\n- Note gaps near transit stops\n\n## Next steps\n1. Confirm measurement locations\n2. Add source citations\n3. Share the brief with the project team\n\n> Working notes stay in this browser until you choose to share a snapshot.','Urban heat research brief');
+$('#sampleBtn').addEventListener('click',()=>setPetMood('delight',1100));
 $('#searchOpen').onclick=async()=>{if(currentId&&!sharedView&&!await flushPendingSave())return;showView('documents');$('#librarySearch').focus()};
 $('#backupBtn').onclick=async()=>{if(currentId&&!sharedView&&!await flushPendingSave())return;const backup=JSON.stringify({version:1,exported:new Date().toISOString(),documents:docs,collections},null,2);if(new Blob([backup]).size>50*1024*1024){toast('This library backup exceeds the 50 MB restore limit. Export selected documents as Markdown files instead.');return}download(backup,'markdesk-backup.json','application/json')};
 $('#clearData').onclick=()=>{openSheet({eyebrow:'CLEAR LOCAL DATA',title:'Clear the library on this device?',lead:'This permanently deletes documents and collections stored in this browser. Export a backup first if you may need them elsewhere. Previously created share links remain available until they expire after one year.',body:'',foot:'<button class="button subtle" id="cancelClearData">Keep my library</button><button class="button danger" id="confirmClearData">Clear local data</button>'});$('#cancelClearData').onclick=closeSheet;$('#confirmClearData').onclick=async()=>{clearTimeout(timer);timer=null;clearingData=true;try{await request([STORE,CSTORE],'readwrite',stores=>{stores[STORE].clear();stores[CSTORE].clear()});selected.clear();conflictedDocuments.clear();$('#conflictBanner').classList.add('hidden');currentId=null;if(sharedView)exitSharedView();closeSheet();await loadAll();showView('workspace');toast('Local data cleared. Your documents are gone from this device.')}catch(error){console.error('Could not clear local data',error);toast(storageErrorMessage(error,'clear local data'))}finally{clearingData=false}}};

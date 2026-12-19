@@ -198,12 +198,30 @@ test('Markdown pet is a transparent, animation-ready companion above the capture
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const petPath = path.join(root, 'assets', 'markdown-pet.png');
   const pet = fs.readFileSync(petPath);
-  assert.match(html, /class="capture-pet" aria-hidden="true"><img src="assets\/markdown-pet\.png"/);
+  assert.match(html, /class="capture-pet"[^>]*><img src="assets\/markdown-pet\.png"/);
   assert.ok(pet.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])), 'pet asset should be PNG');
   assert.equal(pet[25], 6, 'pet PNG should carry an alpha channel');
   assert.match(design, /@keyframes markdesk-pet-idle/);
   assert.match(design, /@keyframes markdesk-pet-greet/);
-  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.capture-pet/);
+  assert.match(design, /@keyframes markdesk-pet-delight/);
+  assert.match(design, /animation:markdesk-pet-idle 3\.1s ease-in-out infinite/);
+  assert.match(design, /data-mood="thinking"/);
+  assert.match(app, /function setPetMood\(mood,duration=0\)/);
+  assert.match(app, /petAnimationStyles=\['standard','playful','gentle'\]/);
+  assert.match(app, /localStorage\.setItem\('markdeskPetAnimation',style\)/);
+  assert.match(app, /capturePet'\)\.addEventListener\('click',cyclePetAnimationStyle\)/);
+  assert.match(design, /@keyframes markdesk-pet-playful/);
+  assert.match(design, /@keyframes markdesk-pet-gentle/);
+  assert.match(app, /captureInput'\)\.addEventListener\('input',\(\)=>setPetMood/);
+  assert.match(app, /captureInput'\)\.addEventListener\('paste',\(\)=>setPetMood\('delight'/);
+  assert.match(app, /dropZone'\)\.addEventListener\('dragenter',\(\)=>setPetMood\('curious'/);
+  assert.match(app, /sampleBtn'\)\.addEventListener\('click',\(\)=>setPetMood\('delight'/);
+  assert.match(app, /importAction'\)\.onclick=\(\)=>\{setPetMood\('curious'/);
+  assert.match(design, /\.capture-pet\[data-mood="listening"\]/);
+  assert.match(design, /\.capture-pet\[data-mood="thinking"\]/);
+  assert.match(design, /\.capture-pet\[data-mood="curious"\]/);
+  assert.match(design, /\.capture-pet\[data-mood="delight"\]/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.capture-pet img/);
 });
 
 test('cross-tab document writes reject stale revisions without replacing newer data', async () => {

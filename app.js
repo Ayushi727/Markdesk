@@ -2,6 +2,7 @@
 (()=>{'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const DB='markdesk', VERSION=3, STORE='documents', CSTORE='collections'; /* Database name for MarkDesk */
+let workspaceFlow=null;
 let db,currentId=null,docs=[],collections=[],timer,transactionQueue=Promise.resolve(),editRevision=0,creatingDocument=false,clearingData=false,expandedCollections=new Set(),undoStack=[],redoStack=[],savedState='',selected=new Set(),selectedCollections=new Set(),activeView='workspace',mergeSelection=new Set(),importMode='combine',sharedView=false,sharedDoc=null,navigationStack=[],restoringNavigation=false,activeURLImportController=null,conflictedDocuments=new Map();
 const welcome=$('#welcome'),editorView=$('#editorView'),libraryView=$('#libraryView'),settingsView=$('#settingsView'),editor=$('#editor'),toastEl=$('#toast');
 function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}
@@ -142,7 +143,7 @@ function exitSharedView(){if(!sharedView)return;const returnHome=!currentId;shar
 function rememberNavigation(){navigationStack.push({view:activeView,docId:currentId});try{history.pushState({markdeskRoute:true},'',location.href)}catch{}syncJourneyBack()}
 function syncJourneyBack(){$('#journeyBack').classList.toggle('hidden',navigationStack.length===0)}
 async function restoreNavigation(){const previous=navigationStack[navigationStack.length-1];if(!previous){syncJourneyBack();return}if(currentId&&!sharedView&&!await flushPendingSave())return;navigationStack.pop();restoringNavigation=true;const priorDoc=previous.docId&&docs.some(d=>d.id===previous.docId);if(previous.view==='workspace'&&priorDoc)await openDoc(previous.docId);else{if(!sharedView){currentId=priorDoc?previous.docId:null;if(previous.view==='workspace')currentId=null}showView(previous.view,true,true)}restoringNavigation=false;syncJourneyBack()}
-function showView(view,preserveDocument=false,skipHistory=false){if(!skipHistory&&!restoringNavigation&&view!==activeView)rememberNavigation();activeView=view;const contentRoot=$('#content');contentRoot.classList.toggle('workspace-active',view==='workspace');$('.main').classList.toggle('workspace-active',view==='workspace');const inEditor=!!currentId||sharedView;if(view==='workspace'&&!preserveDocument){if(!inEditor){currentId=null;$('#crumbTitle').textContent='Capture'}}welcome.classList.toggle('hidden',view!=='workspace'||inEditor);editorView.classList.toggle('hidden',view!=='workspace'||!inEditor);libraryView.classList.toggle('hidden',view!=='documents'&&view!=='collections');settingsView.classList.toggle('hidden',view!=='settings');if(view==='documents'||view==='collections')renderLibrary(view);$$('.nav-item[data-view]').forEach(x=>{const current=x.dataset.view===view&&!(view==='workspace'&&(currentId||sharedView));x.classList.toggle('active',current);if(current)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});syncJourneyBack()}
+function showView(view,preserveDocument=false,skipHistory=false){if(!skipHistory&&!restoringNavigation&&view!==activeView)rememberNavigation();activeView=view;const contentRoot=$('#content');contentRoot.classList.toggle('workspace-active',view==='workspace');$('.main').classList.toggle('workspace-active',view==='workspace');workspaceFlow?.sync();const inEditor=!!currentId||sharedView;if(view==='workspace'&&!preserveDocument){if(!inEditor){currentId=null;$('#crumbTitle').textContent='Capture'}}welcome.classList.toggle('hidden',view!=='workspace'||inEditor);editorView.classList.toggle('hidden',view!=='workspace'||!inEditor);libraryView.classList.toggle('hidden',view!=='documents'&&view!=='collections');settingsView.classList.toggle('hidden',view!=='settings');if(view==='documents'||view==='collections')renderLibrary(view);$$('.nav-item[data-view]').forEach(x=>{const current=x.dataset.view===view&&!(view==='workspace'&&(currentId||sharedView));x.classList.toggle('active',current);if(current)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});syncJourneyBack()}
 async function navigateHome(){if(currentId&&!sharedView&&!await flushPendingSave())return false;if(sharedView)exitSharedView();if(currentId||activeView!=='workspace')rememberNavigation();currentId=null;$('#crumbTitle').textContent='Capture';$('#dirtyDot').classList.remove('on');$('#saveState').innerHTML='<i></i>';renderSidebar();showView('workspace',false,true);return true}
 function smartDefaultCollectionName(source='New collection'){const clean=(source||'').replace(/^\d+(?:\.\d+)*[.\s:–—]*/,'').replace(/^(?:chapter|section|part)\s*/i,'').replace(/[-—–_:]+$/,'').trim();return clean?clean.slice(0,48)||'New collection':'New collection'}
 function suggestedCollectionName(){if(currentId){const d=docs.find(x=>x.id===currentId);if(d)return smartDefaultCollectionName(d.title)}return ''}
@@ -817,12 +818,38 @@ $('#shareExit').onclick=exitSharedView;
 $$('.pane-switch [data-pane]').forEach(b=>b.onclick=()=>setPaneMode(b.dataset.pane));
 let editorViewportIsNarrow=window.matchMedia('(max-width: 950px)').matches;
 window.addEventListener('resize',()=>{const narrow=window.matchMedia('(max-width: 950px)').matches;if(narrow===editorViewportIsNarrow)return;editorViewportIsNarrow=narrow;if(sharedView)return;const mode=$('#panes').classList.contains('mode-preview')?'preview':narrow?'editor':'split';setPaneMode(mode)});
+function initWorkspaceFlow(){
+  const canvas=$('.workspace-flow'),main=$('.main'),ctx=canvas?.getContext('2d',{alpha:true,desynchronized:true});
+  if(!canvas||!main||!ctx)return null;
+  const motion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const lanes=12;
+  const particles=Array.from({length:132},(_,i)=>({lane:i%lanes,u:(i*.61803398875)%1,speed:.012+(i%9)*.0017,phase:(i*2.3999632297)%6.283,seed:i}));
+  let width=0,height=0,scale=1,active=false,visible=true,running=false,timer=0,frame=0,lastLine='',lastDot='';
+  const colors=()=>{const css=getComputedStyle(document.documentElement);lastLine=css.getPropertyValue('--flow-line').trim()||'rgba(92,80,111,.12)';lastDot=css.getPropertyValue('--flow-dot').trim()||'#65577f'};
+  function resize(){const box=main.getBoundingClientRect();width=Math.max(1,box.width);height=Math.max(1,box.height);scale=Math.min(window.devicePixelRatio||1,1.2,Math.sqrt(1_350_000/(width*height)));canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);ctx.setTransform(scale,0,0,scale,0,0);draw(0,false)}
+  function curveY(lane,u,time){const center=(lane+.5)*height/lanes,amp=Math.min(32,height*.033);return center+Math.sin(u*6.2831853*(1.08+(lane%3)*.16)+lane*.73+time*.115)*amp+Math.sin(u*6.2831853*2.05-lane*.51-time*.075)*amp*.32}
+  function draw(now=0,moving=false){if(!width||!height)return;const time=moving?now/1000:0;ctx.clearRect(0,0,width,height);ctx.lineWidth=.8;ctx.strokeStyle=lastLine;ctx.globalAlpha=1;
+    for(let lane=0;lane<lanes;lane++){ctx.beginPath();for(let step=0;step<=42;step++){const u=step/42,x=u*width,y=curveY(lane,u,time);if(step===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.setLineDash(lane%3===1?[1.5,10]:[1,25]);ctx.lineDashOffset=moving?-time*(lane%2?3.8:2.1):0;ctx.stroke()}
+    ctx.setLineDash([]);ctx.fillStyle=lastDot;
+    for(const p of particles){const u=(p.u+(moving?time*p.speed:0))%1,x=u*width,y=curveY(p.lane,u,time)+Math.sin(time*.36+p.phase)*2.2,r=1.05+(p.seed%4)*.18;ctx.globalAlpha=moving?.27+(.2*(.5+.5*Math.sin(time*.8+p.phase))):.24;ctx.beginPath();ctx.arc(x,y,r,0,6.2831853);ctx.fill();if(moving){ctx.globalAlpha*=.65;ctx.fillRect(x-5,y-.35,3.5,.7)}}
+    ctx.globalAlpha=1;
+  }
+  function cancel(){if(timer)clearTimeout(timer);if(frame)cancelAnimationFrame(frame);timer=0;frame=0;running=false}
+  function tick(){if(!running)return;timer=setTimeout(()=>{timer=0;frame=requestAnimationFrame(now=>{frame=0;if(!running)return;draw(now,true);tick()})},42)}
+  function sync(){active=main.classList.contains('workspace-active');if(!active||!visible||document.hidden){cancel();if(!active)ctx.clearRect(0,0,width,height);else draw(0,false);return}if(motion?.matches){cancel();draw(0,false);return}if(!running){running=true;draw(performance.now(),true);tick()}}
+  const observer='IntersectionObserver'in window?new IntersectionObserver(entries=>{visible=!!entries[0]?.isIntersecting;sync()},{threshold:0}):null;
+  observer?.observe(main);
+  const resizeObserver='ResizeObserver'in window?new ResizeObserver(resize):null;resizeObserver?.observe(main);if(!resizeObserver)window.addEventListener('resize',resize,{passive:true});
+  document.addEventListener('visibilitychange',sync);motion?.addEventListener?.('change',sync);colors();resize();
+  return{sync,themeChanged(){colors();draw(0,false);sync()}};
+}
 function readThemePreference(){try{return localStorage.getItem('markdesk-theme')}catch{return null}}
 let followSystemTheme=false;
 function setTheme(theme,persist=true){
   const isDark=theme==='dark';
   if(isDark)document.documentElement.setAttribute('data-theme','dark');
   else document.documentElement.removeAttribute('data-theme');
+  workspaceFlow?.themeChanged();
   if(persist){followSystemTheme=false;try{localStorage.setItem('markdesk-theme',isDark?'dark':'light')}catch(e){}}
   const color=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{m.content=color|| (isDark?'#131319':'#fbfaf7')});
@@ -871,6 +898,7 @@ const newColSidebarBtn=$('#newCollectionSidebar');
 if(newColSidebarBtn)newColSidebarBtn.onclick=()=>collectionDialog(null,$('#newCollectionSidebar'));
 
 async function init(){try{db=await openDB();await loadAll();if(docs.length)renderRecent()}catch(e){toast('Local storage is unavailable: '+e.message);console.error(e)}showView('workspace');try{const shortId=location.pathname.match(/^\/s\/([A-Za-z0-9_-]{22})$/);if(shortId)await openSharedPreview(shortId[1],'remote');else if(location.hash.startsWith('#share='))await openSharedPreview(decodeURIComponent(location.hash.slice(7)),'portable');else if(location.hash.startsWith('#doc='))await openSharedPreview(decodeURIComponent(location.hash.slice(5)),'local')}catch(error){console.error('Could not load shared preview',error);toast('Could not open this preview link');history.replaceState(null,'',location.pathname+location.search)}}
+workspaceFlow=initWorkspaceFlow();
 init();
 })();
 

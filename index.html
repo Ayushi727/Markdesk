@@ -85,8 +85,8 @@
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="revamp.css?v=capture-perch-v3">
+  <link rel="stylesheet" href="styles.css?v=cinematic-room-v1">
+  <link rel="stylesheet" href="revamp.css?v=cinematic-room-v1">
   <script>(function(){try{const saved=localStorage.getItem('markdesk-theme');if(saved==='dark'||(saved!=='light'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','dark')}catch(e){if(window.matchMedia?.('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark')}})();</script>
 </head>
 <body>
@@ -154,6 +154,40 @@
   <main class="main">
     <header class="topbar"><button class="icon-button menu-toggle" id="menuToggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg class="ico"><use href="#i-menu"/></svg></button><button class="icon-button journey-back hidden" id="journeyBack" type="button" aria-label="Back" title="Back"><svg class="ico"><use href="#i-chevron-left"/></svg></button><div class="breadcrumbs"><button class="crumb-home" id="backHome">Workspace</button><span class="crumb-sep">/</span><b id="crumbTitle">Capture</b><span id="saveState" class="save-state"><i></i></span></div><div class="top-actions"><span class="local-status"><i></i> On this device</span><button class="icon-button" id="searchOpen" title="Search documents (/)" aria-label="Search documents"><svg class="ico"><use href="#i-search"/></svg></button><button class="theme-toggle icon-button" id="themeToggle" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false"><svg class="ico ico-moon"><use href="#i-moon"/></svg><svg class="ico ico-sun"><use href="#i-sun"/></svg></button></div></header>
     <section class="content" id="content">
+      <svg class="room-scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+        <rect class="room-wall" width="1600" height="1000"/>
+        <path class="room-ceiling" d="M0 0h1600v126H0z"/>
+        <path class="room-back-panel" d="M430 126h760v622H430z"/>
+        <path class="room-crown" d="M0 116h1600v16H0zM0 724h1600v28H0z"/>
+        <path class="room-floor" d="M0 752h1600v248H0z"/>
+        <path class="room-floor-lines" d="M0 812h1600M0 890h1600M90 1000l270-248m190 248 150-248m280 248-80-248m350 248-200-248m490 248-310-248"/>
+        <g class="room-window">
+          <rect class="room-window-frame" x="38" y="112" width="382" height="558" rx="3"/>
+          <rect class="room-window-glass" x="56" y="130" width="346" height="522"/>
+          <path class="room-skyline" d="M56 462h38v-74h32v48h41V350h43v63h31v-96h45v72h40v-47h36v61h40v59h-346z"/>
+          <path class="room-window-mullion" d="M229 130v522M56 392h346"/>
+          <path class="room-curtain" d="M20 102h50v568H20c18-78 14-158 2-236 18-106 16-224-2-332zm370 0h50v568h-50c19-104 21-194 2-280 17-99 18-189-2-288z"/>
+          <path class="room-curtain-fold" d="M38 118v520m18-520v520m352-520v520m18-520v520"/>
+        </g>
+        <g class="room-wall-detail">
+          <path d="M486 174h646v520H486zM510 198h598v472H510z"/>
+          <path d="M460 146h698M460 708h698"/>
+        </g>
+        <g class="room-bookcase">
+          <rect class="room-shelf-body" x="1232" y="112" width="330" height="656"/>
+          <rect class="room-shelf-inner" x="1252" y="132" width="290" height="616"/>
+          <path class="room-shelf-lines" d="M1240 333h314M1240 542h314M1240 752h314"/>
+          <g class="room-books-a"><rect x="1270" y="168" width="28" height="146"/><rect x="1303" y="184" width="34" height="130"/><rect x="1341" y="154" width="26" height="160"/><rect x="1373" y="178" width="42" height="136"/><rect x="1422" y="164" width="30" height="150"/><rect x="1458" y="190" width="55" height="124"/></g>
+          <g class="room-books-b"><rect x="1270" y="363" width="38" height="160"/><rect x="1314" y="385" width="25" height="138"/><rect x="1345" y="354" width="45" height="169"/><rect x="1396" y="378" width="31" height="145"/><rect x="1433" y="360" width="40" height="163"/><rect x="1479" y="390" width="34" height="133"/></g>
+          <g class="room-books-c"><rect x="1270" y="572" width="30" height="162"/><rect x="1306" y="592" width="42" height="142"/><rect x="1354" y="565" width="30" height="169"/><rect x="1390" y="585" width="50" height="149"/><rect x="1446" y="570" width="28" height="164"/><rect x="1480" y="600" width="33" height="134"/></g>
+        </g>
+        <g class="room-desk">
+          <path class="room-desk-top" d="M485 832h654l-34 34H452z"/>
+          <path class="room-desk-front" d="M466 866h670l-24 22H490z"/>
+          <path class="room-desk-leg" d="M520 888h30v86h-30zm526 0h30v86h-30z"/>
+          <path class="room-desk-detail" d="M614 867v18h154v-18m34 0v18h154v-18"/>
+        </g>
+      </svg>
       <div class="welcome" id="welcome">
         <div class="welcome-overline"><span class="spark"><svg class="ico"><use href="#i-wand"/></svg></span>A CLEARER PLACE FOR YOUR IDEAS</div>
         <h1>Turn rough material<br><em>into ready-to-use Markdown.</em></h1>

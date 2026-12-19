@@ -169,16 +169,22 @@ test('Workspace navigation returns to the capture home and honors pending-save f
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });
 
-test('workspace backdrop is a stable atmospheric wash rather than a selected tile or spotlight', () => {
+test('workspace uses a cinematic room scene without gradients or glass and honors reduced motion', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
-  assert.doesNotMatch(html, /ambient\.js|welcomeScene|welcome-ambient|ambient-fallback/);
-  assert.match(design, /radial-gradient\(ellipse 58% 48% at 13% 17%/);
-  assert.match(design, /@keyframes workspace-mesh-breathe/);
-  assert.match(design, /\.content\.workspace-active:hover::before,.content\.workspace-active:focus-within::before\{opacity:\.76/);
-  assert.doesNotMatch(design, /ambient-box|--pointer-[xy]|is-interacting::|transform:translate3d\(var\(--ambient-/);
+  const base = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  assert.match(html, /<svg class="room-scene" viewBox="0 0 1600 1000"/);
+  assert.match(html, /class="room-window"/);
+  assert.match(html, /class="room-bookcase"/);
+  assert.doesNotMatch(html, /<linearGradient|<radialGradient/);
+  assert.doesNotMatch(design, /radial-gradient|linear-gradient|workspace-mesh-breathe|workspace-active:hover::before/);
+  assert.match(design, /animation:room-camera-drift 72s ease-in-out infinite alternate/);
+  assert.match(design, /@keyframes room-camera-drift/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.content\.workspace-active>\.room-scene\{animation:none;transform:none;will-change:auto;\}\}/);
+  assert.doesNotMatch(`${base}\n${design}`, /backdrop-filter:blur/);
+  assert.match(design, /--bg:#e8e2d7/);
+  assert.match(design, /--surface:#f0eadf/);
   assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);
-  assert.match(design, /prefers-reduced-motion:reduce/);
   assert.doesNotMatch(design, /\.main::before|\.sidebar::before/);
 });
 

@@ -3,7 +3,7 @@
   --bg:#e8e2d7;--bg-soft:#e0d9cd;--bg-panel:#ddd5c9;--surface:#f0eadf;
   --line:#d0c7b9;--line-strong:#b9ad9c;--ink:#302b29;--ink-2:#504943;--ink-3:#6d655e;--ink-4:#70675f;
   --accent:#5c506f;--accent-hover:#4d425f;--accent-strong:#514661;--accent-soft:#dcd6e5;--accent-glow:rgba(92,80,111,.11);
-  --flow-line:rgba(80,74,103,.22);--flow-dot:#65577f;
+  --ink-mote:rgba(101,87,127,.55);
   --shadow-sm:0 2px 7px rgba(45,38,31,.05),0 1px 2px rgba(45,38,31,.035);
   --shadow-md:0 8px 22px rgba(45,38,31,.08),0 2px 5px rgba(45,38,31,.035);
   --shadow-lg:0 18px 48px rgba(36,31,28,.18);
@@ -13,7 +13,7 @@
   --bg:#202124;--bg-soft:#26272b;--bg-panel:#292a2e;--surface:#303136;
   --line:#424348;--line-strong:#55565a;--ink:#ede8df;--ink-2:#d2cbc1;--ink-3:#aaa39a;--ink-4:#a09a92;
   --accent:#c0b3d4;--accent-hover:#d3c8e4;--accent-strong:#746382;--accent-soft:#3a3540;--accent-glow:rgba(190,178,210,.12);
-  --flow-line:rgba(199,189,222,.26);--flow-dot:#c3b7d8;
+  --ink-mote:rgba(195,183,216,.62);
   --shadow-sm:0 2px 8px rgba(0,0,0,.22);--shadow-md:0 10px 26px rgba(0,0,0,.3);--shadow-lg:0 20px 60px rgba(0,0,0,.48);
 }
 .app-shell{background:var(--bg)}
@@ -268,15 +268,15 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 
 
 
-/* A live procedural flow field gives the whole workspace a moving, non-illustrative hook. */
+/* A drifting typographic ink field spans the entire workspace and responds to pointer movement. */
 .main{position:relative;isolation:isolate;}
 .main.workspace-active{background:var(--bg);}
-.workspace-flow{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:.92;contain:strict;}
-.workspace-flow-hint{position:absolute;z-index:2;right:22px;bottom:14px;color:var(--ink-4);font:9px var(--mono);letter-spacing:.09em;opacity:.64;pointer-events:none;}
-.main:not(.workspace-active)>.workspace-flow-hint{display:none;}
+.workspace-ink{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:.88;contain:strict;}
+.workspace-ink-hint{position:absolute;z-index:2;right:22px;bottom:14px;color:var(--ink-4);font:9px var(--mono);letter-spacing:.09em;opacity:.64;pointer-events:none;}
+.main:not(.workspace-active)>.workspace-ink-hint{display:none;}
 .main.workspace-active>.topbar,.main.workspace-active>.content{position:relative;z-index:1;}
 .main.workspace-active>.topbar{background:transparent;border-bottom-color:color-mix(in srgb,var(--line) 72%,transparent);}
-@media(prefers-reduced-motion:reduce){.workspace-flow{opacity:.5;}.workspace-flow-hint{display:none;}}
+@media(prefers-reduced-motion:reduce){.workspace-ink{opacity:.5;}.workspace-ink-hint{display:none;}}
 
 /* Perch the transparent loop on the capture card's top edge without blocking the input. */
 .capture-stage{position:relative;margin-top:clamp(68px,8vw,100px);}

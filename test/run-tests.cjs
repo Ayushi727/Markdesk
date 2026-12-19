@@ -150,7 +150,7 @@ test('Workspace is not marked as the current section while a document is open', 
   const nodes = new Map(['#crumbTitle','#dirtyDot','#saveState','#content','.main'].map(id=>[id,makeNode()]));
   const nav = ['workspace','documents','collections','settings'].map(view=>Object.assign(makeNode(),{dataset:{view}}));
   const welcome=makeNode(),editorView=makeNode(),libraryView=makeNode(),settingsView=makeNode();
-  const mount=new Function('$','$$','welcome','editorView','libraryView','settingsView','nav',"let activeView='workspace',restoringNavigation=false,currentId='doc-1',sharedView=false,workspaceFlow={sync:()=>null};const rememberNavigation=()=>{},renderLibrary=()=>{},syncJourneyBack=()=>{};"+source+';return {showView,nav}')(id=>nodes.get(id),()=>nav,welcome,editorView,libraryView,settingsView,nav);
+  const mount=new Function('$','$$','welcome','editorView','libraryView','settingsView','nav',"let activeView='workspace',restoringNavigation=false,currentId='doc-1',sharedView=false,workspaceInk={sync:()=>null};const rememberNavigation=()=>{},renderLibrary=()=>{},syncJourneyBack=()=>{};"+source+';return {showView,nav}')(id=>nodes.get(id),()=>nav,welcome,editorView,libraryView,settingsView,nav);
   mount.showView('workspace',true,true);
   assert.equal(nav.find(x=>x.dataset.view==='workspace').classList.active,false);
   assert.equal(nav.find(x=>x.dataset.view==='workspace')['aria-current'],undefined);
@@ -178,35 +178,35 @@ test('Workspace navigation returns to the capture home and honors pending-save f
   assert.match(app,/if\(b\.dataset\.view==='workspace'\)\{if\(!await navigateHome\(\)\)return\}/);
 });
 
-test('workspace uses a full-column procedural flow field, not a scene image, and respects reduced motion', () => {
+test('workspace uses an interactive full-column ink-glyph field, not contour lines or an image', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
   const base = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  assert.match(html, /<main class="main">\s*<canvas class="workspace-flow" aria-hidden="true"><\/canvas>\s*<span class="workspace-flow-hint" aria-hidden="true">MOVE TO SHAPE THE CURRENTS<\/span>/);
-  assert.doesNotMatch(html, /<svg class="room-scene"|<img[^>]+(?:room|workspace)|workspace-depth/i);
+  assert.match(html, /<main class="main">\s*<canvas class="workspace-ink" aria-hidden="true"><\/canvas>\s*<span class="workspace-ink-hint" aria-hidden="true">MOVE TO STIR THE INK<\/span>/);
+  assert.doesNotMatch(`${html}\n${design}`, /workspace-flow|workspace-depth|room-scene|depth-ceiling|depth-floor/);
+  assert.doesNotMatch(html, /<img[^>]+(?:room|workspace)/i);
   assert.match(design, /\.main\.workspace-active\{background:var\(--bg\);\}/);
-  assert.match(design, /\.workspace-flow\{position:absolute;z-index:0;inset:0;width:100%;height:100%/);
-  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.workspace-flow\{opacity:.5;\}\.workspace-flow-hint\{display:none;\}\}/);
+  assert.match(design, /\.workspace-ink\{position:absolute;z-index:0;inset:0;width:100%;height:100%/);
+  assert.match(design, /@media\(prefers-reduced-motion:reduce\)\{\.workspace-ink\{opacity:.5;\}\.workspace-ink-hint\{display:none;\}\}/);
   assert.doesNotMatch(design, /radial-gradient|linear-gradient|backdrop-filter:blur/);
   assert.doesNotMatch(`${base}\n${design}`, /backdrop-filter:blur/);
   assert.match(design, /--bg:#e8e2d7/);
   assert.match(design, /--surface:#f0eadf/);
-  assert.match(app, /function initWorkspaceFlow\(\)/);
-  assert.match(app, /length:132/);
+  assert.match(design, /--ink-mote:/);
+  assert.match(app, /function initWorkspaceInk\(\)/);
+  assert.match(app, /length:88/);
   assert.match(app, /prefers-reduced-motion: reduce/);
   assert.match(app, /new IntersectionObserver/);
-  const flow = section(app, 'function initWorkspaceFlow(){', 'function readThemePreference()');
-  assert.match(flow, /main\.addEventListener\('pointerenter',event=>interact\(event\)/);
-  assert.match(flow, /main\.addEventListener\('pointermove',event=>interact\(event\)/);
-  assert.match(flow, /pointerInside\?\.95:pointerEnergy/);
-  assert.match(flow, /const steps=Math\.max\(96,Math\.min\(200,Math\.ceil\(width\/8\)\)\)/);
-  assert.match(flow, /nearPointer\?2\.2/);
-  assert.match(flow, /function fieldPoint\(x,y,time\)/);
-  assert.doesNotMatch(flow, /pointerdown|pulses|ring|ripple/i);
+  const ink = section(app, 'function initWorkspaceInk(){', 'function readThemePreference()');
+  assert.match(ink, /symbols=\['#','\*','\/','\+','·',':','—','\{\}','\[\]','<>']/);
+  assert.match(ink, /main\.addEventListener\('pointerenter',event=>interact\(event\)/);
+  assert.match(ink, /main\.addEventListener\('pointermove',event=>interact\(event\)/);
+  assert.match(ink, /function disturbPoint\(x,y,time\)/);
+  assert.doesNotMatch(ink, /curveY|setLineDash|pointerdown|pulses|ripple/i);
   assert.match(app, /document\.addEventListener\('visibilitychange',sync\)/);
   assert.match(app, /setTimeout\(\(\)=>\{timer=0;frame=requestAnimationFrame/);
   assert.match(app, /contentRoot\.classList\.toggle\('workspace-active',view==='workspace'\)/);
-  assert.match(app, /workspaceFlow\?\.sync\(\)/);
+  assert.match(app, /workspaceInk\?\.sync\(\)/);
 });
 
 test('The old capture avatar is replaced by a responsive companion perched on the capture card', () => {

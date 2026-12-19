@@ -315,9 +315,10 @@ function showURLImport(mode='combine'){
   requestAnimationFrame(()=>input.focus());
 }
 async function readFiles(files,mode=importMode){
-  const destinationMode=mode,targetId=currentId,list=[...files],maxFile=20*1024*1024,maxBatch=50*1024*1024;importMode='combine';
+  const destinationMode=mode,targetId=currentId,list=[...files],maxFile=20*1024*1024,maxBatch=50*1024*1024,companionVisible=!$('#welcome').classList.contains('hidden');importMode='combine';
   if(list.length>50){toast('Choose up to 50 files at a time.');return}
   const batchSize=list.reduce((sum,file)=>sum+(Number(file.size)||0),0);if(batchSize>maxBatch){toast('This selection is larger than the 50 MB total import limit. Choose fewer or smaller files.');return}
+  if(companionVisible)setPetMood('working');
   const imports=[];let importedBytes=0;
   for(const f of list){
     if((Number(f.size)||0)>maxFile){toast(`Could not import ${f.name}: files must be 20 MB or smaller.`);continue}
@@ -344,7 +345,7 @@ async function readFiles(files,mode=importMode){
       if(content.trim()){imports.push({title,content});importedBytes+=contentBytes}
     }catch(e){toast(`Could not import ${f.name}: ${e.message}`)}
   }
-  if(!imports.length)return
+  if(!imports.length){if(companionVisible)setPetMood('curious',900);return}
   if(destinationMode==='append'&&targetId){
     if(currentId!==targetId){toast('Files were read, but were not added because you switched documents. Reopen the original document and import them again.');return}
     const d=docs.find(x=>x.id===currentId);
@@ -353,22 +354,24 @@ async function readFiles(files,mode=importMode){
       undoStack.push(base);if(undoStack.length>30)undoStack.shift();redoStack=[];
       const addition=imports.map(x=>x.content.trim()).filter(Boolean).join('\n\n');
       editor.value=[base.trim(),addition].filter(Boolean).join('\n\n---\n\n');d.content=editor.value;renderPreview();markEdit();
-      toast(`Added ${imports.length} file${imports.length===1?'':'s'} to this document`);
+      toast(`Added ${imports.length} file${imports.length===1?'':'s'} to this document`);if(companionVisible)setPetMood('delight',950);
     }
   }else{
     const content=imports.map(x=>x.content.trim()).filter(Boolean).join('\n\n');
     const created=await createDocument(content,imports.length===1?imports[0].title:'Combined import');
     if(!created)return
-    toast(`Imported ${imports.length} file${imports.length===1?'':'s'} into one document`);
+    toast(`Imported ${imports.length} file${imports.length===1?'':'s'} into one document`);if(companionVisible)setPetMood('delight',1100);
   }
 }
-function capture(text,html=''){const value=normalize(detectAndConvert(text,html));if(!value.trim()){setPetMood('curious',900);toast('Paste or drop some content first');return}setPetMood('delight',800);createDocument(value,'Untitled document')}
-let petMoodTimer=null;
-function restingPetMood(){const input=$('#captureInput');return document.activeElement===input?(input.value.trim()?'thinking':'listening'):'idle'}
-function setPetMood(mood,duration=0){const pet=$('#capturePet');if(!pet)return;clearTimeout(petMoodTimer);pet.dataset.mood=mood;if(duration)petMoodTimer=setTimeout(()=>{pet.dataset.mood=restingPetMood()},duration)}
+async function capture(text,html=''){const value=normalize(detectAndConvert(text,html));if(!value.trim()){setPetMood('curious',900);toast('Paste or drop some content first');return}setPetMood('working');const created=await createDocument(value,'Untitled document');setPetMood(created?'delight':'curious',created?1100:900)}
+let petMoodTimer=null,petThinkingTimer=null,petBlinkTimer=null;
+function restingPetMood(){const input=$('#captureInput');return document.activeElement===input?(input.value.trim()?'creative':'listening'):'idle'}
+function setPetMood(mood,duration=0){const pet=$('#capturePet');if(!pet)return;if(pet.dataset.mood!==mood)pet.dataset.mood=mood;clearTimeout(petMoodTimer);if(duration)petMoodTimer=setTimeout(()=>setPetMood(restingPetMood()),duration)}
+function updatePetWhileWriting(){const input=$('#captureInput'),hasText=!!input.value.trim();clearTimeout(petThinkingTimer);setPetMood(hasText?'creative':'listening');if(hasText)petThinkingTimer=setTimeout(()=>{if(document.activeElement===input&&input.value.trim())setPetMood('thinking')},760)}
 const petAnimationStyles=['standard','playful','gentle'];
 function setPetAnimationStyle(style){const pet=$('#capturePet');if(!petAnimationStyles.includes(style))style='standard';if(!pet)return;pet.dataset.animation=style;const label=`Change companion animation. Current style: ${style}.`;pet.setAttribute('aria-label',label);pet.title=`${label} Click to choose another style.`;try{localStorage.setItem('markdeskPetAnimation',style)}catch{}}
 function cyclePetAnimationStyle(){const pet=$('#capturePet'),current=petAnimationStyles.indexOf(pet?.dataset.animation||'standard');setPetAnimationStyle(petAnimationStyles[(current+1)%petAnimationStyles.length]);setPetMood('delight',900)}
+function schedulePetBlink(){clearTimeout(petBlinkTimer);if(document.visibilityState==='hidden')return;petBlinkTimer=setTimeout(()=>{const rig=$('#capturePet .pet-rig');if(rig){rig.classList.add('is-blinking');setTimeout(()=>rig.classList.remove('is-blinking'),130)}schedulePetBlink()},3100+Math.random()*2500)}
 function insertTextAtSelection(field,text){const start=field.selectionStart??field.value.length,end=field.selectionEnd??start;field.setRangeText(text,start,end,'end');field.dispatchEvent(new Event('input',{bubbles:true}))}
 function showDeleteConfirmation(ids){const unique=[...new Set(ids)].filter(id=>docs.some(d=>d.id===id)),box=$('#bulkDeleteConfirm');if(!unique.length){toast('Select documents to delete');return}box.innerHTML=`<span>Delete ${unique.length} selected document${unique.length===1?'':'s'}?</span><button class=\"button subtle\" id=\"cancelBulkDelete\">Keep documents</button><button class=\"button danger\" id=\"confirmBulkDelete\">Delete selected</button>`;box.classList.remove('hidden');$('#cancelBulkDelete').onclick=()=>box.classList.add('hidden');$('#confirmBulkDelete').onclick=()=>deleteDocuments(unique)}
 function showDeleteCollectionsConfirmation(ids){const unique=[...new Set(ids)].filter(id=>collections.some(c=>c.id===id)),box=$('#bulkDeleteConfirm');if(!unique.length){toast('Select collections to delete');return}const affected=docs.filter(d=>unique.includes(d.collectionId)).length;box.innerHTML=`<span>Delete ${unique.length} selected collection${unique.length===1?'':'s'}? ${affected?`${affected} document${affected===1?'':'s'} will stay in your library, unfiled.`:'Your documents will stay in your library.'}</span><button class=\"button subtle\" id=\"cancelBulkDelete\">Keep collections</button><button class=\"button danger\" id=\"confirmBulkDelete\">Delete selected</button>`;box.classList.remove('hidden');$('#cancelBulkDelete').onclick=()=>box.classList.add('hidden');$('#confirmBulkDelete').onclick=()=>deleteCollections(unique)}
@@ -527,10 +530,14 @@ $('#undoBtn').onclick=undoEditor;$('#redoBtn').onclick=redoEditor;
 $('#startEditing').onclick=()=>capture($('#captureInput').value);
 try{setPetAnimationStyle(localStorage.getItem('markdeskPetAnimation')||'standard')}catch{setPetAnimationStyle('standard')}
 $('#capturePet').addEventListener('click',cyclePetAnimationStyle);
-$('#captureInput').addEventListener('focus',()=>setPetMood($('#captureInput').value.trim()?'thinking':'listening'));
-$('#captureInput').addEventListener('input',()=>setPetMood($('#captureInput').value.trim()?'thinking':'listening'));
-$('#captureInput').addEventListener('blur',()=>setPetMood('idle'));
-$('#captureInput').addEventListener('paste',()=>setPetMood('delight',1400));
+$('#capturePet').addEventListener('pointerenter',()=>setPetMood('curious',1000));
+$('#capturePet').addEventListener('pointerleave',()=>setPetMood(restingPetMood()));
+$('#captureInput').addEventListener('focus',()=>setPetMood($('#captureInput').value.trim()?'creative':'listening'));
+$('#captureInput').addEventListener('input',updatePetWhileWriting);
+$('#captureInput').addEventListener('blur',()=>{clearTimeout(petThinkingTimer);setPetMood('idle')});
+$('#captureInput').addEventListener('paste',()=>setTimeout(()=>setPetMood('delight',1000),0));
+schedulePetBlink();
+document.addEventListener('visibilitychange',schedulePetBlink);
 $('#dropZone').addEventListener('dragenter',()=>setPetMood('curious'));
 $('#dropZone').addEventListener('dragleave',event=>{if(!event.relatedTarget||!$('#dropZone').contains(event.relatedTarget))setPetMood(restingPetMood())});
 $('#dropZone').addEventListener('drop',()=>setPetMood('delight',1400));
@@ -576,7 +583,7 @@ $('#findPrev').onclick=findPrevious;
 $('#findNext').onclick=findNext;
 $('#replaceBtn').onclick=()=>{const q=$('#findInput').value;if(!q)return;if(sharedView){toast('This snapshot is read-only. Make a copy to edit it.');return}undoStack.push(editor.value);redoStack=[];editor.value=editor.value.split(q).join($('#replaceInput').value);matchIdx=-1;renderPreview();markEdit();toast('Replacement complete')};
 $('#addFiles').onclick=e=>{openPopover(e.currentTarget,'<div class="pop-title">ADD TO THIS DOCUMENT</div><button class="pop-item" id="addLocalFiles"><svg class="ico"><use href="#i-upload"/></svg><div class="pop-label"><b>Choose files</b><small>From this device</small></div></button><button class="pop-item" id="addUrlFile"><svg class="ico"><use href="#i-link"/></svg><div class="pop-label"><b>Import from URL</b><small>Public direct-download link</small></div></button>');$('#addLocalFiles').onclick=()=>{closePopover();beginImport('append')};$('#addUrlFile').onclick=()=>{closePopover();showURLImport('append')}};
-$('#fileInput').onchange=e=>{const files=[...e.target.files];if(files.length&&!$('#welcome').classList.contains('hidden'))setPetMood('delight',1400);readFiles(files);e.target.value=''};
+$('#fileInput').onchange=e=>{readFiles([...e.target.files]);e.target.value=''};
 for(const zone of [$('#dropZone'),$('.editor-pane')]){zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('dragging')});zone.addEventListener('dragleave',()=>zone.classList.remove('dragging'));zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('dragging');if(e.dataTransfer.files.length){readFiles([...e.dataTransfer.files],zone===$('.editor-pane')?'append':'combine');return}const html=e.dataTransfer.getData('text/html'),text=e.dataTransfer.getData('text/plain');if(zone===$('#dropZone'))capture(text,html);else insertAtCursor(detectAndConvert(text,html))})}
 $('#importAction').onclick=()=>{setPetMood('curious',4200);beginImport('combine')};
 $('#importUrlAction').onclick=()=>{setPetMood('curious',4200);showURLImport('combine')};

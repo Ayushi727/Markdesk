@@ -275,51 +275,8 @@ body,.sidebar,.topbar,.capture-box,.quick-action,.recent-card,.library-row,.pane
 @keyframes workspace-mesh-breathe{0%{background-position:42% 42%,62% 58%,72% 36%,center}50%{background-position:47% 47%,56% 63%,68% 41%,center}100%{background-position:44% 50%,61% 54%,75% 33%,center}}
 @media(prefers-reduced-motion:reduce){.content.workspace-active::before{animation:none;transition:none;}}
 
-/* A small SVG character rig: expression and posture change with real workspace states. */
-.capture-pet{appearance:none;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;position:relative;z-index:2;width:118px;height:114px;display:flex;align-items:flex-end;justify-content:center;margin:0 auto -18px;}
-.capture-pet:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:44%;}
-.pet-rig{display:block;width:112px;height:108px;overflow:visible;filter:drop-shadow(0 5px 6px rgba(34,31,43,.12));}
-.pet-body{transform-box:fill-box;transform-origin:50% 100%;animation:pet-breathe 5.4s ease-in-out infinite;}
-.pet-head{transform-box:fill-box;transform-origin:51% 84%;}
-.capture-pet[data-mood="idle"] .pet-head{animation:pet-head-rest 6.2s ease-in-out infinite;}
-.pet-eyes{transform-box:fill-box;transform-origin:50% 50%;transition:transform .24s ease;}
-.pet-lids{opacity:0;transition:opacity .08s linear;}
-.pet-brow-left,.pet-brow-right{transform-box:fill-box;transform-origin:center;transition:transform .24s ease;}
-.pet-mouth{display:none;}
-.pet-mouth-idle{display:block;}
-.capture-pet[data-mood="listening"] .pet-mouth-listening,
-.capture-pet[data-mood="creative"] .pet-mouth-listening{display:block;}
-.capture-pet[data-mood="thinking"] .pet-mouth-thinking,
-.capture-pet[data-mood="working"] .pet-mouth-thinking{display:block;}
-.capture-pet[data-mood="curious"] .pet-mouth-curious{display:block;}
-.capture-pet[data-mood="delight"] .pet-mouth-delight{display:block;}
-.capture-pet[data-mood="thinking"] .pet-head{animation:pet-thinking 2.4s ease-in-out infinite;}
-.capture-pet[data-mood="thinking"] .pet-eyes{transform:translate(1.5px,-1.4px);}
-.capture-pet[data-mood="thinking"] .pet-brow-right{transform:translateY(-1.2px) rotate(-5deg);}
-.capture-pet[data-mood="creative"] .pet-head{animation:pet-creative 3.4s ease-in-out infinite;}
-.capture-pet[data-mood="creative"] .pet-eyes{transform:translate(1px,-.7px);}
-.capture-pet[data-mood="listening"] .pet-head{animation:pet-listening 2.8s ease-in-out infinite;}
-.capture-pet[data-mood="listening"] .pet-eyes{transform:translate(0,-.5px);}
-.capture-pet[data-mood="working"] .pet-head{transform:rotate(-1deg);}
-.capture-pet[data-mood="working"] .pet-eyes{transform:translate(0,1px) scale(.96);}
-.capture-pet[data-mood="curious"] .pet-head{transform:rotate(2deg) translateY(-.4px);}
-.capture-pet[data-mood="curious"] .pet-eyes{transform:scale(1.06);}
-.capture-pet[data-mood="curious"] .pet-brow-left{transform:translateY(-1.4px) rotate(-5deg);}
-.capture-pet[data-mood="delight"] .pet-head{animation:pet-delight 650ms cubic-bezier(.2,.75,.25,1) both;}
-.capture-pet[data-mood="delight"] .pet-eyes{transform:scale(.97);}
-.capture-pet:hover .pet-head{animation:pet-curious 520ms cubic-bezier(.25,.8,.25,1) both;}
-.capture-pet[data-animation="playful"] .pet-body{animation-duration:3.8s;}
-.capture-pet[data-animation="playful"][data-mood="idle"] .pet-head{animation-duration:4.8s;}
-.capture-pet[data-animation="gentle"] .pet-body{animation-duration:7s;}
-.capture-pet[data-animation="gentle"][data-mood="idle"] .pet-head{animation-duration:8s;}
-.pet-rig.is-blinking .pet-eyes{transform:scaleY(.08)!important;}
-.pet-rig.is-blinking .pet-lids{opacity:1;}
-@keyframes pet-breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.012)}}
-@keyframes pet-head-rest{0%,100%{transform:translateY(0) rotate(-.25deg)}45%{transform:translateY(-.6px) rotate(.25deg)}70%{transform:translateY(-.2px) rotate(0)}}
-@keyframes pet-thinking{0%,100%{transform:rotate(-1.2deg)}45%{transform:rotate(-.2deg)}70%{transform:rotate(-.8deg)}}
-@keyframes pet-creative{0%,100%{transform:rotate(-.5deg) translateY(0)}40%{transform:rotate(.8deg) translateY(-.4px)}70%{transform:rotate(0) translateY(0)}}
-@keyframes pet-listening{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-.5px) rotate(.35deg)}}
-@keyframes pet-curious{0%{transform:rotate(0)}55%{transform:rotate(2deg) translateY(-.5px)}100%{transform:rotate(2deg)}}
-@keyframes pet-delight{0%{transform:rotate(0)}40%{transform:rotate(-2deg) translateY(-1px)}75%{transform:rotate(1deg)}100%{transform:rotate(0)}}
-@media(max-width:700px){.capture-pet{width:104px;height:100px;margin-bottom:-15px;}.pet-rig{width:100px;height:96px;}}
-@media(prefers-reduced-motion:reduce){.pet-body,.pet-head,.capture-pet:hover .pet-head{animation:none!important;transform:none!important;transition:none!important;}.pet-rig.is-blinking .pet-eyes{transform:none!important;}.pet-rig.is-blinking .pet-lids{opacity:0;}}
+/* The transparent loop stays tucked in the Markdown editor corner. */
+.editor-pane{position:relative;}
+.editor-companion{position:absolute;z-index:2;top:46px;right:14px;width:92px;height:92px;object-fit:contain;pointer-events:none;}
+.editor-pane textarea{padding-right:116px;}
+@media(max-width:700px){.editor-companion{top:46px;right:12px;width:76px;height:76px;}.editor-pane textarea{padding-right:100px;}}

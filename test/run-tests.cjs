@@ -193,12 +193,25 @@ test('workspace backdrop uses muted hover-reactive tiles instead of a spotlight'
   assert.doesNotMatch(ambient, /three\.module|TorusKnotGeometry|makeCard/);
 });
 
-test('the temporary mascot is removed from the workspace and its interaction code', () => {
+test('MarkDesk companion uses the transparent mascot with CSS animation and reactive moods', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const design = fs.readFileSync(path.join(root, 'revamp.css'), 'utf8');
-  assert.doesNotMatch(html, /capture-pet|capturePet|markdown-pet\.png/);
-  assert.doesNotMatch(design, /capture-pet|markdesk-pet/);
-  assert.doesNotMatch(app, /capturePet|setPetMood|petAnimationStyles|markdeskPetAnimation/);
+  const pet = fs.readFileSync(path.join(root, 'assets', 'markdown-pet.png'));
+  assert.ok(html.includes('class="capture-pet" id="capturePet"'));
+  assert.ok(html.includes('src="assets/markdown-pet.png"'));
+  assert.ok(pet.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])), 'pet asset should be PNG');
+  assert.equal(pet[25], 6, 'pet PNG should carry an alpha channel');
+  assert.ok(design.includes('@keyframes markdesk-pet-idle'));
+  assert.ok(design.includes('@keyframes markdesk-pet-greet'));
+  assert.ok(design.includes('@keyframes markdesk-pet-delight'));
+  assert.ok(app.includes('function setPetMood(mood,duration=0)'));
+  assert.ok(app.includes("petAnimationStyles=['standard','playful','gentle']"));
+  assert.ok(app.includes("localStorage.setItem('markdeskPetAnimation',style)"));
+  assert.ok(app.includes("$('#capturePet').addEventListener('click',cyclePetAnimationStyle)"));
+  assert.ok(app.includes("$('#captureInput').addEventListener('input',()=>setPetMood"));
+  assert.ok(app.includes("$('#captureInput').addEventListener('paste',()=>setPetMood('delight'"));
+  assert.ok(app.includes("$('#dropZone').addEventListener('dragenter',()=>setPetMood('curious'"));
+  assert.ok(design.includes('@media(prefers-reduced-motion:reduce){.capture-pet img'));
 });
 
 test('cross-tab document writes reject stale revisions without replacing newer data', async () => {
@@ -741,7 +754,7 @@ test('share links use persisted short snapshots and retain read-only preview com
   assert.match(indexHtml,/id="shareCopy"/);
   assert.match(indexHtml,/Read-only preview/);
   assert.match(indexHtml,/anyone with the link can read it/);
-  assert.match(indexHtml,/src="app\.js\?v=product-copy-v1"/);
+  assert.match(indexHtml,/src="app\.js\?v=avatar-css-v1"/);
   assert.match(app,/\$\('#shareCopy'\)\.onclick=async/);
 });
 
